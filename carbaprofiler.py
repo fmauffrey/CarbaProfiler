@@ -1,0 +1,514 @@
+#!/usr/bin/env python3
+__version__ = "1.0.0"
+
+import argparse
+import sys
+import os
+import shutil
+import subprocess
+import logging
+import pandas as pd
+from Bio import SeqIO, Align
+from Bio.Seq import Seq
+from Bio.SeqRecord import SeqRecord
+from Bio.Data import CodonTable
+
+
+def check_dependencies():
+    """Check if required dependencies are installed."""
+    
+    # Blast status
+    path = shutil.which("blastn")
+    if path is None:
+        logging.error("BLAST is not detected. You can try installing it via conda")
+        sys.exit(1)
+
+def run_blastn(input, db, threads):
+    """Run BLASTn on the input FASTA file against the specified reference database."""
+
+    cmd = ["blastn",
+           "-query", input,
+           "-db", f"db/nt/{db}", 
+           "-outfmt", "6 qseqid sseqid qstart qend sstart send slen", 
+           "-evalue", "1e-20",
+           "-perc_identity", "90",
+           "-max_hsps", "1",
+           "-gapopen", "1",
+           "-gapextend", "1",
+           "-num_threads", str(threads)]
+
+    result = subprocess.run(cmd,
+                            check=True,
+                            capture_output=True,
+                            text=True)
+    
+    return result.stdout
+
+def get_mutations(ref_seq, query_seq):
+    """Find mutations between reference and query sequences."""
+
+    aligner = Align.PairwiseAligner()
+    aligner.mode = 'global'
+    aligner.match_score = 2
+    aligner.mismatch_score = -1
+    aligner.open_gap_score = -2
+    aligner.extend_gap_score = -0.5
+
+    alignment = aligner.align(ref_seq, query_seq)[0]
+
+    ref_aligned = alignment[0]
+    query_aligned = alignment[1]
+
+    variants = []
+
+    ref_pos = 0
+    query_pos = 0
+    i = 0
+
+    while i < len(ref_aligned):
+
+        r = ref_aligned[i]
+        q = query_aligned[i]
+
+        # Match
+        if r == q:
+            if r != "-":
+                ref_pos += 1
+                query_pos += 1
+            i += 1
+            continue
+
+        # Substitution
+        if r != "-" and q != "-":
+            variants.append(f"{r}{ref_pos + 1}{q}")
+            ref_pos += 1
+            query_pos += 1
+            i += 1
+            continue
+
+        # Insertion
+        if r == "-":
+
+            inserted = ""
+            start = ref_pos
+
+            while i < len(ref_aligned) and ref_aligned[i] == "-":
+                inserted += query_aligned[i]
+                query_pos += 1
+                i += 1
+
+            variants.append(f"ins{len(inserted)}bp ({start + 1}-{query_pos})")
+
+            continue
+
+        # Deletion
+        if q == "-":
+
+            deleted = ""
+            start = ref_pos + 1
+
+            while i < len(ref_aligned) and query_aligned[i] == "-":
+                deleted += ref_aligned[i]
+                ref_pos += 1
+                i += 1
+
+            variants.append(f"del{len(deleted)}bp ({start}-{ref_pos})")
+
+            continue
+    
+    return variants
+
+def sequences_extraction(blast_output, input_genome, output_dir, best_hit_only=False):
+    """Extract nucleotide sequences from the input FASTA file based on BLAST results for regulators."""
+    
+    # Extract coordinates from blast results (key: contig, value: [(contig, start, end, direction, aligned_length)])
+    coordinates = {}
+    contig_info = {}
+    direction_info = {}
+    alignement_info = {}
+    for line in blast_output.splitlines():
+        fields = line.split("\t")
+        qseqid, sseqid, qstart, qend, sstart, send, slen = fields[0], fields[1], int(fields[2]), int(fields[3]), int(fields[4]), int(fields[5]), int(fields[6])
+
+        # Check the direction of the alignment
+        direction = "forward" if int(sstart) < int(send) else "reverse"
+
+        # Check if the entire gene is aligned
+        aligned_length = "Full"
+        if abs(sstart - send) + 1 != int(slen):
+            aligned_length = "Partial"
+        alignement_info[sseqid] = aligned_length
+
+        # Store coordinates in the dictionaries for sequence extration
+        coordinates.setdefault(qseqid, []).append((sseqid, int(qstart), int(qend), direction, aligned_length))
+        contig_info[sseqid] = f"{qseqid}:{qstart}-{qend}"
+        direction_info[sseqid] = direction
+
+        # For oprD and oprD_prom, keep only the best hit (first line)
+        if best_hit_only:
+            break
+
+    # Extract sequences from the input FASTA file. Reverse complement the sequence if the direction is reverse.
+    genome_fasta = SeqIO.parse(input_genome, "fasta")
+    sequences = {}
+
+    for record in genome_fasta:
+        if record.id in coordinates:
+            # Extract the sequence for each coordinate
+            for gene, start, end, direction, aligned_length in coordinates[record.id]:
+                extracted_seq = Seq(record.seq[start-1:end]) if direction == "forward" else Seq(record.seq[start-1:end]).reverse_complement()
+
+                # Store the extracted nucleotide sequence
+                sequences[gene] = (str(extracted_seq), aligned_length)
+
+                # Save sequence to a FASTA file if an output directory has been defined:
+                if output_dir:
+                    os.makedirs(os.path.join(output_dir, "sequences"), exist_ok=True)
+                    new_record = SeqRecord(extracted_seq, 
+                                        id=f"{gene}",
+                                        name=f"{gene}", 
+                                        description=f"{aligned_length}_sequence_extracted_from_{input_genome}_at_position_({start}-{end})")
+                    SeqIO.write(new_record, os.path.join(output_dir, "sequences", f"{gene}.ffn"), "fasta")
+
+    return sequences, contig_info, alignement_info, direction_info
+
+def convert_sequences(sequences, output_dir, results_df):
+    """Convert nucleotide sequences to protein sequences if no frameshift mutation detected."""
+
+    # Load codon table to check for first ambiguous codon
+    first_codon_table = CodonTable.unambiguous_dna_by_id[11].start_codons
+
+    # Initialize a dictionary to store amino acid sequences
+    translated_sequences = {}
+
+    # Iterate through the genes in the dataframe and convert nucleotide sequences to protein sequences
+    for gene in results_df["Gene"]:
+        nt_results = results_df.loc[results_df["Gene"] == gene, "SNPs (nucleotides)"].values[0]
+        if "ins" in nt_results or "del" in nt_results or nt_results == "Sequence not found" or nt_results == "":
+            translated_sequences[gene] = "Not determined"
+            continue
+
+        else:
+            # Extract the nucleotide sequence
+            extracted_seq = Seq(sequences[gene][0])
+
+            # Check for first ambiguous codon in the sequence and change it for classical ATG if found
+            if extracted_seq[:3] in first_codon_table:
+                extracted_seq = Seq("ATG") + extracted_seq[3:]
+
+            # Convert to a protein sequence and remove last codon stop if present
+            aa_sequence = str(extracted_seq.translate(table=11, cds=False))
+            if aa_sequence.endswith("*"):
+                aa_sequence = aa_sequence[:-1]
+            
+            # Add the sequence to the translated_sequences dictionary with the protein name as the key
+            protein = gene[0].upper() + gene[1:]
+            translated_sequences[protein] = str(aa_sequence)
+
+        # Save sequence to a FASTA file if an output directory has been defined:
+        if output_dir:
+            new_record_aa = SeqRecord(extracted_seq.translate(),
+                                    id=f"{protein}",
+                                    name=f"{protein}",
+                                    description=f"Translated_sequence")
+            SeqIO.write(new_record_aa, os.path.join(output_dir, "sequences", f"{protein}.faa"), "fasta")
+
+    return translated_sequences
+
+def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
+    """Find variants between reference and query sequences."""
+
+    # For regulators, iterate through each gene and align the reference with query sequences
+    all_variants = []
+    if not best_hit_only:
+        for gene in ref_seq:
+            reference = ref_seq[gene]
+            query = query_seq.get(gene, "")
+
+            if not query:
+                logging.warning(f"No sequence found for {gene}.")
+                all_variants.append("Sequence not found")
+                continue
+
+            if query[1] == "Partial":
+                logging.warning(f"Partial sequence found for {gene}.")
+                all_variants.append("")
+                continue
+
+            variants = get_mutations(ref_seq=reference, query_seq=query[0])
+
+            all_variants.append(", ".join(variants) if variants else "")
+
+    else:
+        # If best_hit_only is True, get the reference sequence corresponding to the best hit
+        best_hit = list(query_seq.keys())[0]
+        reference = ref_seq[best_hit]
+        query = query_seq[best_hit][0]
+
+        # Find mutations between the reference and query sequences
+        variants = get_mutations(ref_seq=reference, query_seq=query)
+
+        all_variants.append(", ".join(variants) if variants else "")
+
+    return all_variants
+
+def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
+    """Find amino acid variants between reference strain and query sequences."""
+
+    # Load the mutations catalog and filter on reference
+    catalog = pd.read_csv("db/catalog.tsv", sep="\t")
+    catalog= catalog[catalog['Reference'] == strain]
+
+    # For each gene, align the reference strain and query sequences and find variants
+    new_variants = []
+    published_variants = []
+    for gene in results_df["Gene"]:
+
+        # Write the protein name with capital letter
+        protein = gene[0].upper() + gene[1:]
+
+        # Get nucleotide variants results from the dataframe
+        nt_results = results_df.loc[results_df["Gene"] == gene, "SNPs (nucleotides)"].values[0]
+
+        # If there is a frameshift mutation, skip amino acid variant analysis
+        if "ins" in nt_results or "del" in nt_results:
+            new_variants.append("Frameshift mutation")
+            published_variants.append("")
+            continue
+
+        # If there is no mutation or partial sequence,skip amino acid variant analysis
+        if nt_results == "":
+            new_variants.append("")
+            published_variants.append("")
+            continue
+
+        # If no sequence was found, skip amino acid variant analysis
+        if nt_results == "Sequence not found":
+            new_variants.append("")
+            published_variants.append("")
+            continue
+
+        # Else, perform amino acid variant analysis
+        reference = ref_seq[protein]
+        query = query_seq[protein]
+
+        detected_variants = get_mutations(ref_seq=reference, query_seq=query)
+
+        # Filter mutation catalog on corresponding gene
+        filt_catalog = catalog[catalog["Gene"]==gene]
+
+        # Check of the detected variants are in the mutations catalog
+        temp_published_variants = []
+        temp_new_variants = []
+        for var in detected_variants:
+            if var in filt_catalog["Mutation"].values:
+                temp_published_variants.append(var)
+            else:
+                temp_new_variants.append(var)
+
+        new_variants.append(", ".join(temp_new_variants))
+        published_variants.append(", ".join(temp_published_variants))
+
+    return new_variants, published_variants
+
+def main():
+    parser = argparse.ArgumentParser(description="CarbaProfiler: predict mutations related to carbapenem resistance.")
+    parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("-i", "--input", required=True, help="Genome asssembly in FASTA format.")
+    parser.add_argument("-r", "--reference", help="Reference strain to use for mutation prediction.", default="PAO1", choices=["PAO1", "PA14"])
+    parser.add_argument("-t", "--threads", help="Number of threads to use.", default=1, type=int)
+    parser.add_argument("-o", "--output", help="If specified, save all results in output directory.")
+    parser.add_argument("--no-info", action="store_true", help="If specified, do not print info messages.")
+    args = parser.parse_args()
+
+    # Configure logging
+    logging.basicConfig(level=logging.WARNING if args.no_info else logging.INFO,
+                        format="[{asctime}] [{levelname}] {message}",
+                        style="{",
+                        datefmt="%H:%M:%S")
+
+    # Starting messages
+    logging.info(f"PseudoCarba version {__version__}")
+    logging.info(f"Input file: {args.input}")
+    logging.info(f"Reference strain: {args.reference}")
+    logging.info(f"Threads: {args.threads}")
+    
+    # Check for installed dependencies
+    check_dependencies()
+    logging.info("All dependencies installed\n------------------------------------------------")
+
+    # Creation of output directory if required
+    if args.output:
+        if not os.path.exists(args.output):
+            os.makedirs(args.output)
+        else:
+            logging.warning(f"Output directory {args.output} already exists.")
+            sys.exit(1)
+    
+    # Regulators analysis
+    ## Reading reference sequences
+    ref_seq_nt = {}
+    with open(f"db/nt/{args.reference}.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ref_seq_aa_regulators = {}
+    with open(f"db/aa/{args.reference}.faa", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_aa_regulators[record.id] = str(record.seq)
+
+    ## Initialize dataframe
+    df_regulators = pd.DataFrame({"Gene": list(ref_seq_nt.keys())})
+
+    ## Alignment with Blastn
+    logging.info("Regulators : Running BLASTn...")
+    blastn_output = run_blastn(input=args.input,
+                               db=args.reference,
+                               threads=args.threads)
+    
+    ## Nucleotide sequences extraction
+    logging.info("Regulators : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=args.input,
+                                                                    output_dir=args.output)
+    df_regulators["Coordinates"] = df_regulators["Gene"].map(genes_coord)
+    df_regulators["Direction"] = df_regulators["Gene"].map(dir_info)
+    df_regulators["Alignment"] = df_regulators["Gene"].map(algn_info)
+
+    ## Find variants in nt sequences
+    logging.info("Regulators : Finding nucleotide variants...")
+    nt_variants = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                           query_seq=nt_seq)
+    df_regulators["SNPs (nucleotides)"] = nt_variants
+
+    ## Convert nucleotide sequences to protein sequences
+    logging.info("Regulators : Converting to protein sequences...")
+    aa_sequences = convert_sequences(sequences=nt_seq,
+                                     output_dir=args.output,
+                                     results_df=df_regulators)
+
+    ## Find variants in aa sequences
+    logging.info("Regulators : Finding protein variants...")
+    new_aa_variants, published_aa_variants = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
+                                                                      query_seq=aa_sequences,
+                                                                      strain=args.reference,
+                                                                      results_df=df_regulators)
+    df_regulators["New SNPs (amino acids)"] = new_aa_variants
+    df_regulators["Published SNPs (amino acids)"] = published_aa_variants
+
+    # oprD
+    ## Reading reference sequences
+    ref_seq_nt = {}
+    with open("db/nt/oprD.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ref_seq_aa = {}
+    with open("db/aa/OprD.faa", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_aa[record.id] = str(record.seq)
+
+    ## Alignment with Blastn
+    logging.info("oprD : Running BLASTn...")
+    blastn_output = run_blastn(input=args.input,
+                               db="oprD",
+                               threads=args.threads)
+
+    ## Nucleotide sequences extraction
+    logging.info("oprD : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=args.input,
+                                                                    output_dir=args.output,
+                                                                    best_hit_only=True)
+
+    if len(nt_seq) == 0:
+        logging.warning("No sequence found for oprD.")
+        df_oprD = pd.DataFrame({"Gene": ["oprD"],
+                                "Coordinates": ["Sequence not found"],
+                                "Direction": [""],
+                                "Alignment": [""]})
+    else:
+        best_hit = list(nt_seq.keys())[0]
+        df_oprD = pd.DataFrame({"Gene": [best_hit],
+                                "Coordinates": [genes_coord[best_hit]],
+                                "Direction": [dir_info[best_hit]],
+                                "Alignment": [algn_info[best_hit]]})    
+    
+    ## Find variants in nt sequences
+    logging.info("oprD : Finding nucleotide variants...")
+    nt_variants = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                           query_seq=nt_seq,
+                                           best_hit_only=True) if len(nt_seq) > 0 else [""]
+    df_oprD["SNPs (nucleotides)"] = nt_variants
+
+    ## Convert nucleotide sequences to protein sequences
+    logging.info("oprD : Converting to protein sequences...")
+    aa_sequences = convert_sequences(sequences=nt_seq,
+                                     output_dir=args.output,
+                                     results_df=df_oprD) if len(nt_seq) > 0 else {}
+
+    ## Find variants in aa sequences
+    logging.info("oprD : Finding protein variants...")
+    new_aa_variants, published_aa_variants = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                                      query_seq=aa_sequences,
+                                                                      strain=args.reference,
+                                                                      results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""])
+    df_oprD["New SNPs (amino acids)"] = new_aa_variants
+    df_oprD["Published SNPs (amino acids)"] = published_aa_variants
+
+    # oprD promoter
+    ## Reading reference sequences
+    ref_seq_nt = {}
+    with open("db/nt/oprD_prom.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ## Alignment with Blastn
+    logging.info("oprD promoter : Running BLASTn...")
+    blastn_output = run_blastn(input=args.input,
+                               db="oprD_prom",
+                               threads=args.threads)
+
+    ## Nucleotide sequences extraction
+    logging.info("oprD promoter : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=args.input,
+                                                                    output_dir=args.output,
+                                                                    best_hit_only=True)
+
+    if len(nt_seq) == 0:
+        logging.warning("No sequence found for oprD promoter.")
+        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
+                                     "Coordinates": ["Sequence not found"],
+                                     "Direction": [""],
+                                     "Alignment": [""]})
+    else:
+        best_hit = list(nt_seq.keys())[0]
+        df_oprD_prom = pd.DataFrame({"Gene": [best_hit],
+                                     "Coordinates": [genes_coord[best_hit]],
+                                     "Direction": [dir_info[best_hit]],
+                                     "Alignment": [algn_info[best_hit]]})    
+
+    ## Find variants in nt sequences
+    logging.info("oprD promoter : Finding nucleotide variants...")
+    nt_variants = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                           query_seq=nt_seq,
+                                           best_hit_only=True) if len(nt_seq) > 0 else [""]
+    df_oprD_prom["SNPs (nucleotides)"] = nt_variants
+
+    ## Fill amino acid variants columns with empty values since oprD promoter is non-coding
+    df_oprD_prom["New SNPs (amino acids)"] = [""]
+    df_oprD_prom["Published SNPs (amino acids)"] = [""]
+
+    # Merge the 3 dataframes into a single dataframe
+    final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom], ignore_index=True)
+
+    # Save variants to CSV if required
+    if args.output:
+        logging.info("Saving results...")
+        final_df.to_csv(os.path.join(args.output, "variants.csv"), index=False)
+    else:
+        final_df.to_csv(sys.stdout, sep='\t', index=False)
+
+if __name__ == "__main__":
+    main()
