@@ -1,0 +1,22 @@
+{
+  "version": "1.2",
+  "dbname": "AmpC",
+  "dbtype": "Protein",
+  "db-version": 5,
+  "description": "AmpC.faa",
+  "number-of-letters": 267678,
+  "number-of-sequences": 675,
+  "last-updated": "2026-07-08T16:25:00",
+  "number-of-volumes": 1,
+  "bytes-total": 369233,
+  "bytes-to-cache": 273842,
+  "files": [
+    "AmpC.pdb",
+    "AmpC.phr",
+    "AmpC.pin",
+    "AmpC.pot",
+    "AmpC.psq",
+    "AmpC.ptf",
+    "AmpC.pto"
+  ]
+}

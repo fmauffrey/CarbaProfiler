@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import logging
+import tempfile
 import pandas as pd
 from Bio import SeqIO, Align
 from Bio.Seq import Seq
@@ -182,8 +183,8 @@ def convert_sequences(sequences, output_dir, results_df):
     translated_sequences = {}
 
     # Iterate through the genes in the dataframe and convert nucleotide sequences to protein sequences
-    for gene in results_df["Gene"]:
-        nt_results = results_df.loc[results_df["Gene"] == gene, "SNPs (nucleotides)"].values[0]
+    for gene in results_df["Version"]:
+        nt_results = results_df.loc[results_df["Version"] == gene, "SNPs (nucleotides)"].values[0]
         if "ins" in nt_results or "del" in nt_results or nt_results == "Sequence not found" or nt_results == "":
             translated_sequences[gene] = "Not determined"
             continue
@@ -262,13 +263,13 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
     # For each gene, align the reference strain and query sequences and find variants
     new_variants = []
     published_variants = []
-    for gene in results_df["Gene"]:
+    for gene in results_df["Version"]:
 
         # Write the protein name with capital letter
         protein = gene[0].upper() + gene[1:]
 
         # Get nucleotide variants results from the dataframe
-        nt_results = results_df.loc[results_df["Gene"] == gene, "SNPs (nucleotides)"].values[0]
+        nt_results = results_df.loc[results_df["Version"] == gene, "SNPs (nucleotides)"].values[0]
 
         # If there is a frameshift mutation, skip amino acid variant analysis
         if "ins" in nt_results or "del" in nt_results:
@@ -310,6 +311,28 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         published_variants.append(", ".join(temp_published_variants))
 
     return new_variants, published_variants
+
+def find_pdc_sequence(input, threads):
+    """Run BLASTp on the converted ampC sequence to find the corresponding PDC sequence."""
+
+    cmd = ["blastp",
+           "-query", input,
+           "-db", f"db/aa/AmpC", 
+           "-outfmt", "6", 
+           "-evalue", "1e-20",
+           "-max_hsps", "1",
+           "-num_threads", str(threads)]
+
+    result = subprocess.run(cmd,
+                            check=True,
+                            capture_output=True,
+                            text=True)
+    
+    best_hit = result.stdout.splitlines()[0]
+    best_hit_name = best_hit.split("\t")[1]
+    best_hit_similarity = best_hit.split("\t")[2]
+
+    return best_hit_name, best_hit_similarity
 
 def main():
     parser = argparse.ArgumentParser(description="CarbaProfiler: predict mutations related to carbapenem resistance.")
@@ -359,6 +382,7 @@ def main():
 
     ## Initialize dataframe
     df_regulators = pd.DataFrame({"Gene": list(ref_seq_nt.keys())})
+    df_regulators["Version"] = list(ref_seq_nt.keys())
 
     ## Alignment with Blastn
     logging.info("Regulators : Running BLASTn...")
@@ -424,12 +448,14 @@ def main():
     if len(nt_seq) == 0:
         logging.warning("No sequence found for oprD.")
         df_oprD = pd.DataFrame({"Gene": ["oprD"],
+                                "Version": [""],
                                 "Coordinates": ["Sequence not found"],
                                 "Direction": [""],
                                 "Alignment": [""]})
     else:
         best_hit = list(nt_seq.keys())[0]
-        df_oprD = pd.DataFrame({"Gene": [best_hit],
+        df_oprD = pd.DataFrame({"Gene": ["oprD"],
+                                "Version": [best_hit],
                                 "Coordinates": [genes_coord[best_hit]],
                                 "Direction": [dir_info[best_hit]],
                                 "Alignment": [algn_info[best_hit]]})    
@@ -479,12 +505,14 @@ def main():
     if len(nt_seq) == 0:
         logging.warning("No sequence found for oprD promoter.")
         df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
+                                     "Version": [""],
                                      "Coordinates": ["Sequence not found"],
                                      "Direction": [""],
                                      "Alignment": [""]})
     else:
         best_hit = list(nt_seq.keys())[0]
-        df_oprD_prom = pd.DataFrame({"Gene": [best_hit],
+        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
+                                     "Version": [best_hit],
                                      "Coordinates": [genes_coord[best_hit]],
                                      "Direction": [dir_info[best_hit]],
                                      "Alignment": [algn_info[best_hit]]})    
@@ -500,8 +528,66 @@ def main():
     df_oprD_prom["New SNPs (amino acids)"] = [""]
     df_oprD_prom["Published SNPs (amino acids)"] = [""]
 
-    # Merge the 3 dataframes into a single dataframe
-    final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom], ignore_index=True)
+    # ampC
+    ## Reading reference sequences
+    ref_seq_nt = {}
+    with open("db/nt/ampC.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ref_seq_aa = {}
+    with open("db/aa/AmpC.faa", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_aa[record.id] = str(record.seq)
+
+    ## Alignment with Blastn
+    logging.info("ampC : Running BLASTn...")
+    blastn_output = run_blastn(input=args.input,
+                               db="ampC",
+                               threads=args.threads)
+
+    ## Nucleotide sequences extraction
+    logging.info("ampC : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=args.input,
+                                                                    output_dir=args.output,
+                                                                    best_hit_only=True)
+
+    if len(nt_seq) == 0:
+        logging.warning("No sequence found for ampC.")
+        df_ampC = pd.DataFrame({"Gene": ["ampC"],
+                                "Version": [""],
+                                "Coordinates": ["Sequence not found"],
+                                "Direction": [""],
+                                "Alignment": [""],
+                                "SNPs (nucleotides)": [""]})
+    else:
+        df_ampC = pd.DataFrame({"Gene": ["ampC"],
+                                "Version": ["ampC"],
+                                "Coordinates": [genes_coord["ampC"]],
+                                "Direction": [dir_info["ampC"]],
+                                "Alignment": [algn_info["ampC"]],
+                                "SNPs (nucleotides)": ["ND"]})
+    
+    ## Convert nucleotide sequences to protein sequences
+    logging.info("ampC : Converting to protein sequences...")
+    aa_sequences = convert_sequences(sequences=nt_seq,
+                                     output_dir=args.output,
+                                     results_df=df_ampC) if len(nt_seq) > 0 else {}
+
+    ## Find the corresponding PDC sequence
+    logging.info("ampC : Finding corresponding PDC sequence...")
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
+        tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
+        fasta_path = tempfile_aa.name
+
+    best_hit_name, best_hit_similarity = find_pdc_sequence(fasta_path, threads=args.threads)
+    pdc_result = f"{best_hit_name} ({best_hit_similarity}%)"
+
+    df_ampC["Version"] = [pdc_result]
+
+    # Merge the 4 dataframes into a single dataframe
+    final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom, df_ampC], ignore_index=True)
 
     # Save variants to CSV if required
     if args.output:
