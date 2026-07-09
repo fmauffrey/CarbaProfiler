@@ -270,8 +270,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
     catalog= catalog[catalog['Reference'] == strain]
 
     # For each gene, align the reference strain and query sequences and find variants
-    new_variants = []
-    published_variants = []
+    variants = []
     identity_values = []
 
     for gene in results_df["Allele"]:
@@ -282,24 +281,21 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         # Get nucleotide variants results from the dataframe
         nt_results = results_df.loc[results_df["Allele"] == gene, "Nuc_variants"].values[0]
 
-        # If there is a frameshift mutation, skip amino acid variant analysis
+        # If there is an indel, check if ORF moved
         if "ins" in nt_results or "del" in nt_results:
-            new_variants.append("Frameshift mutation")
-            published_variants.append("")
+            variants.append("Frameshift mutation")
             identity_values.append("")
             continue
 
         # If there is no mutation or partial sequence,skip amino acid variant analysis
         if nt_results == "":
-            new_variants.append("")
-            published_variants.append("")
+            variants.append("")
             identity_values.append("")
             continue
 
         # If no sequence was found, skip amino acid variant analysis
         if nt_results == "Sequence not found":
-            new_variants.append("")
-            published_variants.append("")
+            variants.append("")
             identity_values.append("")
             continue
 
@@ -313,19 +309,14 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         # Filter mutation catalog on corresponding gene
         filt_catalog = catalog[catalog["Gene"]==gene]
 
-        # Check of the detected variants are in the mutations catalog
-        temp_published_variants = []
-        temp_new_variants = []
-        for var in detected_variants:
-            if var in filt_catalog["Mutation"].values:
-                temp_published_variants.append(var)
-            else:
-                temp_new_variants.append(var)
+        # Check of the detected variants are in the mutations catalog. If not, write it between brackets
+        for index, mutation in enumerate(detected_variants):
+            if mutation not in filt_catalog["Mutation"].values:
+                detected_variants[index] = f"({mutation})"
 
-        new_variants.append(", ".join(temp_new_variants))
-        published_variants.append(", ".join(temp_published_variants))
+        variants.append(", ".join(detected_variants))
 
-    return new_variants, published_variants, identity_values
+    return variants, identity_values
 
 def find_pdc_sequence(input, threads):
     """Run BLASTp on the converted ampC sequence to find the corresponding PDC sequence."""
@@ -345,9 +336,8 @@ def find_pdc_sequence(input, threads):
     
     best_hit = result.stdout.splitlines()[0]
     best_hit_name = best_hit.split("\t")[1]
-    best_hit_similarity = best_hit.split("\t")[2]
 
-    return best_hit_name, best_hit_similarity
+    return best_hit_name
 
 def main():
     parser = argparse.ArgumentParser(description="CarbaProfiler: predict mutations related to carbapenem resistance.")
@@ -429,12 +419,11 @@ def main():
 
     ## Find variants in aa sequences
     logging.info("Regulators : Finding protein variants...")
-    new_aa_variants, published_aa_variants ,identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
-                                                                                       query_seq=aa_sequences,
-                                                                                       strain=args.reference,
-                                                                                       results_df=df_regulators)
-    df_regulators["Prot_variants"] = new_aa_variants
-    df_regulators["Published SNPs (amino acids)"] = published_aa_variants
+    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
+                                                            query_seq=aa_sequences,
+                                                            strain=args.reference,
+                                                            results_df=df_regulators)
+    df_regulators["Prot_variants"] = aa_variants
     df_regulators["Prot_identity"] = identity_values
 
     # oprD
@@ -494,12 +483,11 @@ def main():
 
     ## Find variants in aa sequences
     logging.info("oprD : Finding protein variants...")
-    new_aa_variants, published_aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                                                       query_seq=aa_sequences,
-                                                                                       strain=args.reference,
-                                                                                       results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
-    df_oprD["Prot_variants"] = new_aa_variants
-    df_oprD["Published SNPs (amino acids)"] = published_aa_variants
+    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                            query_seq=aa_sequences,
+                                                            strain=args.reference,
+                                                            results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
+    df_oprD["Prot_variants"] = aa_variants
     df_oprD["Prot_identity"] = identity_values
 
     # oprD promoter
@@ -588,13 +576,11 @@ def main():
     ## Find variants in nt sequences
     logging.info("ampC : Finding nucleotide variants...")
     nt_variants, nt_identity = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                           query_seq=nt_seq,
-                                           best_hit_only=True) if len(nt_seq) > 0 else [""]
+                                                        query_seq=nt_seq,
+                                                        best_hit_only=True) if len(nt_seq) > 0 else [""]
     
     df_ampC["Nuc_identity"] = nt_identity
     df_ampC["Nuc_variants"] = nt_variants
-    
-
     
     ## Convert nucleotide sequences to protein sequences
     logging.info("ampC : Converting to protein sequences...")
@@ -608,10 +594,22 @@ def main():
         tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
         fasta_path = tempfile_aa.name
 
-    best_hit_name, best_hit_similarity = find_pdc_sequence(fasta_path, threads=args.threads)
+    best_hit_name = find_pdc_sequence(fasta_path, threads=args.threads)
     pdc_result = f"{best_hit_name}"
 
     df_ampC["Allele"] = [pdc_result]
+
+    ## Rename the key for the sequence with the right allele
+    aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
+
+    ## Find variants in aa sequences
+    logging.info("ampC : Finding protein variants...")
+    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                            query_seq=aa_sequences,
+                                                            strain=args.reference,
+                                                            results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
+    df_ampC["Prot_variants"] = aa_variants
+    df_ampC["Prot_identity"] = identity_values
 
     # Merge the 4 dataframes into a single dataframe
     final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom, df_ampC], ignore_index=True)
