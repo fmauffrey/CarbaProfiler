@@ -199,7 +199,7 @@ def convert_sequences(sequences, output_dir, results_df):
 
     # Initialize a dictionary to store amino acid sequences
     translated_sequences = {}
-
+  
     # Iterate through the genes in the dataframe and convert nucleotide sequences to protein sequences
     for gene in results_df["Allele"]:
         nt_results = results_df.loc[results_df["Allele"] == gene, "Nuc_variants"].values[0]
@@ -238,9 +238,9 @@ def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
     """Find variants between reference and query sequences."""
 
     # For regulators, iterate through each gene and align the reference with query sequences
-    all_variants = []
-    identity_values = []
-    frameshift_values = []
+    all_variants = {}
+    identity_values = {}
+    frameshift_values = {}
 
     if not best_hit_only:
         for gene in ref_seq:
@@ -249,20 +249,20 @@ def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
 
             if not query:
                 logging.warning(f"No sequence found for {gene}.")
-                all_variants.append("Sequence not found")
+                all_variants[gene] = "Sequence not found"
                 continue
 
             if query[1] == "Partial":
                 logging.warning(f"Partial sequence found for {gene}.")
-                all_variants.append("")
+                all_variants[gene] = ""
                 continue
 
             variants, identity, frameshift = get_mutations(ref_seq=reference, query_seq=query[0])
-            identity_values.append(identity)
-            frameshift_values.append(frameshift)
+            identity_values[gene] = identity
+            frameshift_values[gene] = frameshift
 
             # Join as one string
-            all_variants.append(", ".join(variants) if variants else "")
+            all_variants[gene] = ", ".join(variants) if variants else ""
 
     else:
         # If best_hit_only is True, get the reference sequence corresponding to the best hit
@@ -272,11 +272,11 @@ def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
 
         # Find mutations between the reference and query sequences
         variants, identity, frameshift = get_mutations(ref_seq=reference, query_seq=query)
-        identity_values.append(identity)
-        frameshift_values.append(frameshift)
+        identity_values[best_hit] = identity
+        frameshift_values[best_hit] = frameshift
 
         # Join as one string
-        all_variants.append(", ".join(variants) if variants else "")
+        all_variants[best_hit] = ", ".join(variants) if variants else ""
 
     return all_variants, identity_values, frameshift_values
 
@@ -288,8 +288,8 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
     catalog= catalog[catalog['Reference'] == strain]
 
     # For each gene, align the reference strain and query sequences and find variants
-    variants = []
-    identity_values = []
+    variants = {}
+    identity_values = {}
 
     for gene in results_df["Allele"]:
 
@@ -302,8 +302,8 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
 
         # If no sequence or frameshifted sequence or no nt variant, don't do prot analysis
         if frameshift == "Yes" or nt_results == "" or nt_results == "Sequence not found":
-            variants.append("")
-            identity_values.append("")
+            variants[gene] = ""
+            identity_values[gene] = ""
             continue
 
         # Else, perform amino acid variant analysis
@@ -311,7 +311,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         query = query_seq[protein]
 
         detected_variants, identity, frameshift = get_mutations(ref_seq=reference, query_seq=query)
-        identity_values.append(identity)
+        identity_values[gene] = identity
 
         # Filter mutation catalog on corresponding gene
         filt_catalog = catalog[catalog["Gene"]==gene]
@@ -321,7 +321,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
             if mutation not in filt_catalog["Mutation"].values:
                 detected_variants[index] = f"({mutation})"
 
-        variants.append(", ".join(detected_variants))
+        variants[gene] = ", ".join(detected_variants)
 
     return variants, identity_values
 
@@ -375,17 +375,19 @@ def run_regulators_analysis(reference, input, threads, output):
     nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
                                                                     input_genome=input,
                                                                     output_dir=output)
-    df_regulators["Coordinates"] = df_regulators["Gene"].map(genes_coord)
-    df_regulators["Direction"] = df_regulators["Gene"].map(dir_info)
-    df_regulators["Alignment"] = df_regulators["Gene"].map(algn_info)
+    
+    df_regulators["Coordinates"] = df_regulators["Allele"].map(genes_coord)
+    df_regulators["Direction"] = df_regulators["Allele"].map(dir_info)
+    df_regulators["Alignment"] = df_regulators["Allele"].map(algn_info)
 
     ## Find variants in nt sequences
     logging.info("Regulators : Finding nucleotide variants...")
     nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
                                                                     query_seq=nt_seq)
-    df_regulators["Nuc_identity"] = nt_identity
-    df_regulators["Frameshift"] = frameshift
-    df_regulators["Nuc_variants"] = nt_variants
+    
+    df_regulators["Nuc_identity"] = df_regulators["Gene"].map(nt_identity)
+    df_regulators["Frameshift"] = df_regulators["Gene"].map(frameshift)
+    df_regulators["Nuc_variants"] = df_regulators["Gene"].map(nt_variants)
 
     ## Convert nucleotide sequences to protein sequences
     logging.info("Regulators : Converting to protein sequences...")
@@ -399,8 +401,9 @@ def run_regulators_analysis(reference, input, threads, output):
                                                             query_seq=aa_sequences,
                                                             strain=reference,
                                                             results_df=df_regulators)
-    df_regulators["Prot_identity"] = identity_values
-    df_regulators["Prot_variants"] = aa_variants
+    
+    df_regulators["Prot_identity"] = df_regulators["Allele"].map(identity_values)
+    df_regulators["Prot_variants"] = df_regulators["Allele"].map(aa_variants)
 
     return df_regulators
 
@@ -452,9 +455,9 @@ def run_oprD_analysis(reference, input, threads, output):
                                                                     query_seq=nt_seq,
                                                                     best_hit_only=True) if len(nt_seq) > 0 else [""]
 
-    df_oprD["Nuc_identity"] = nt_identity
-    df_oprD["Frameshift"] = frameshift
-    df_oprD["Nuc_variants"] = nt_variants
+    df_oprD["Nuc_identity"] = df_oprD["Allele"].map(nt_identity)
+    df_oprD["Frameshift"] = df_oprD["Allele"].map(frameshift)
+    df_oprD["Nuc_variants"] = df_oprD["Allele"].map(nt_variants)
 
     ## Convert nucleotide sequences to protein sequences
     logging.info("oprD : Converting to protein sequences...")
@@ -468,8 +471,9 @@ def run_oprD_analysis(reference, input, threads, output):
                                                             query_seq=aa_sequences,
                                                             strain=reference,
                                                             results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
-    df_oprD["Prot_identity"] = identity_values
-    df_oprD["Prot_variants"] = aa_variants
+    
+    df_oprD["Prot_identity"] = df_oprD["Allele"].map(identity_values)
+    df_oprD["Prot_variants"] = df_oprD["Allele"].map(aa_variants)
 
     return df_oprD
 
@@ -516,9 +520,9 @@ def run_oprD_prom_analysis(input, threads, output):
                                                                     query_seq=nt_seq,
                                                                     best_hit_only=True) if len(nt_seq) > 0 else [""]
    
-    df_oprD_prom["Nuc_identity"] = nt_identity
-    df_oprD_prom["Frameshift"] = frameshift
-    df_oprD_prom["Nuc_variants"] = nt_variants
+    df_oprD_prom["Nuc_identity"] = df_oprD_prom["Allele"].map(nt_identity)
+    df_oprD_prom["Frameshift"] = df_oprD_prom["Allele"].map(frameshift)
+    df_oprD_prom["Nuc_variants"] = df_oprD_prom["Allele"].map(nt_variants)
 
     return df_oprD_prom
 
@@ -569,9 +573,9 @@ def run_ampC_analysis(reference, input, threads, output):
                                                                    query_seq=nt_seq,
                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
     
-    df_ampC["Nuc_identity"] = nt_identity
-    df_ampC["Frameshift"] = frameshift
-    df_ampC["Nuc_variants"] = nt_variants
+    df_ampC["Nuc_identity"] = df_ampC["Allele"].map(nt_identity)
+    df_ampC["Frameshift"] = df_ampC["Allele"].map(frameshift)
+    df_ampC["Nuc_variants"] = df_ampC["Allele"].map(nt_variants)
     
     ## Convert nucleotide sequences to protein sequences
     logging.info("ampC : Converting to protein sequences...")
@@ -599,8 +603,9 @@ def run_ampC_analysis(reference, input, threads, output):
                                                             query_seq=aa_sequences,
                                                             strain=reference,
                                                             results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
-    df_ampC["Prot_identity"] = identity_values
-    df_ampC["Prot_variants"] = aa_variants
+    
+    df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
+    df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
 
     return df_ampC
 
