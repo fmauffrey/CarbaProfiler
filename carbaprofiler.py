@@ -340,6 +340,264 @@ def find_pdc_sequence(input, threads):
 
     return best_hit_name
 
+def run_regulators_analysis(reference, input, threads, output):
+    """Find, extract and analyse regulators gene"""
+
+## Reading reference sequences
+    ref_seq_nt = {}
+    with open(f"db/nt/{reference}.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ref_seq_aa_regulators = {}
+    with open(f"db/aa/{reference}.faa", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_aa_regulators[record.id] = str(record.seq)
+
+    ## Initialize dataframe
+    df_regulators = pd.DataFrame({"Gene": list(ref_seq_nt.keys())})
+    df_regulators["Allele"] = list(ref_seq_nt.keys())
+
+    ## Alignment with Blastn
+    logging.info("Regulators : Running BLASTn...")
+    blastn_output = run_blastn(input=input,
+                               db=reference,
+                               threads=threads)
+    
+    ## Nucleotide sequences extraction
+    logging.info("Regulators : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=input,
+                                                                    output_dir=output)
+    df_regulators["Coordinates"] = df_regulators["Gene"].map(genes_coord)
+    df_regulators["Direction"] = df_regulators["Gene"].map(dir_info)
+    df_regulators["Alignment"] = df_regulators["Gene"].map(algn_info)
+
+    ## Find variants in nt sequences
+    logging.info("Regulators : Finding nucleotide variants...")
+    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                                    query_seq=nt_seq)
+    df_regulators["Nuc_identity"] = nt_identity
+    df_regulators["Frameshift"] = frameshift
+    df_regulators["Nuc_variants"] = nt_variants
+
+    ## Convert nucleotide sequences to protein sequences
+    logging.info("Regulators : Converting to protein sequences...")
+    aa_sequences = convert_sequences(sequences=nt_seq,
+                                     output_dir=output,
+                                     results_df=df_regulators)
+
+    ## Find variants in aa sequences
+    logging.info("Regulators : Finding protein variants...")
+    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
+                                                            query_seq=aa_sequences,
+                                                            strain=reference,
+                                                            results_df=df_regulators)
+    df_regulators["Prot_identity"] = identity_values
+    df_regulators["Prot_variants"] = aa_variants
+
+    return df_regulators
+
+def run_oprD_analysis(reference, input, threads, output):
+    """Find, extract and analyse oprD gene"""
+
+## Reading reference sequences
+    ref_seq_nt = {}
+    with open("db/nt/oprD.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ref_seq_aa = {}
+    with open("db/aa/OprD.faa", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_aa[record.id] = str(record.seq)
+
+    ## Alignment with Blastn
+    logging.info("oprD : Running BLASTn...")
+    blastn_output = run_blastn(input=input,
+                               db="oprD",
+                               threads=threads)
+
+    ## Nucleotide sequences extraction
+    logging.info("oprD : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=input,
+                                                                    output_dir=output,
+                                                                    best_hit_only=True)
+
+    if len(nt_seq) == 0:
+        logging.warning("No sequence found for oprD.")
+        df_oprD = pd.DataFrame({"Gene": ["oprD"],
+                                "Allele": [""],
+                                "Coordinates": ["Sequence not found"],
+                                "Direction": [""],
+                                "Alignment": [""]})
+    else:
+        best_hit = list(nt_seq.keys())[0]
+        df_oprD = pd.DataFrame({"Gene": ["oprD"],
+                                "Allele": [best_hit],
+                                "Coordinates": [genes_coord[best_hit]],
+                                "Direction": [dir_info[best_hit]],
+                                "Alignment": [algn_info[best_hit]]})    
+    
+    ## Find variants in nt sequences
+    logging.info("oprD : Finding nucleotide variants...")
+    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                                    query_seq=nt_seq,
+                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
+
+    df_oprD["Nuc_identity"] = nt_identity
+    df_oprD["Frameshift"] = frameshift
+    df_oprD["Nuc_variants"] = nt_variants
+
+    ## Convert nucleotide sequences to protein sequences
+    logging.info("oprD : Converting to protein sequences...")
+    aa_sequences = convert_sequences(sequences=nt_seq,
+                                     output_dir=output,
+                                     results_df=df_oprD) if len(nt_seq) > 0 else {}
+
+    ## Find variants in aa sequences
+    logging.info("oprD : Finding protein variants...")
+    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                            query_seq=aa_sequences,
+                                                            strain=reference,
+                                                            results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
+    df_oprD["Prot_identity"] = identity_values
+    df_oprD["Prot_variants"] = aa_variants
+
+    return df_oprD
+
+def run_oprD_prom_analysis(input, threads, output):
+    """Find, extract and analyse oprD promoter sequence"""
+
+    ## Reading reference sequences
+    ref_seq_nt = {}
+    with open("db/nt/oprD_prom.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ## Alignment with Blastn
+    logging.info("oprD promoter : Running BLASTn...")
+    blastn_output = run_blastn(input=input,
+                               db="oprD_prom",
+                               threads=threads)
+
+    ## Nucleotide sequences extraction
+    logging.info("oprD promoter : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=input,
+                                                                    output_dir=output,
+                                                                    best_hit_only=True)
+
+    if len(nt_seq) == 0:
+        logging.warning("No sequence found for oprD promoter.")
+        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
+                                     "Allele": [""],
+                                     "Coordinates": ["Sequence not found"],
+                                     "Direction": [""],
+                                     "Alignment": [""]})
+    else:
+        best_hit = list(nt_seq.keys())[0]
+        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
+                                     "Allele": [best_hit],
+                                     "Coordinates": [genes_coord[best_hit]],
+                                     "Direction": [dir_info[best_hit]],
+                                     "Alignment": [algn_info[best_hit]]})    
+
+    ## Find variants in nt sequences
+    logging.info("oprD promoter : Finding nucleotide variants...")
+    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                                    query_seq=nt_seq,
+                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
+   
+    df_oprD_prom["Nuc_identity"] = nt_identity
+    df_oprD_prom["Frameshift"] = frameshift
+    df_oprD_prom["Nuc_variants"] = nt_variants
+
+    return df_oprD_prom
+
+def run_ampC_analysis(reference, input, threads, output):
+    """Find, extract and analyse ampC sequence"""
+
+    ## Reading reference sequences
+    ref_seq_nt = {}
+    with open("db/nt/ampC.ffn", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_nt[record.id] = str(record.seq)
+
+    ref_seq_aa = {}
+    with open("db/aa/AmpC.faa", "r") as ref_file:
+        for record in SeqIO.parse(ref_file, "fasta"):
+            ref_seq_aa[record.id] = str(record.seq)
+
+    ## Alignment with Blastn
+    logging.info("ampC : Running BLASTn...")
+    blastn_output = run_blastn(input=input,
+                               db="ampC",
+                               threads=threads)
+
+    ## Nucleotide sequences extraction
+    logging.info("ampC : Extracting nucleotide sequences...")
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=input,
+                                                                    output_dir=output,
+                                                                    best_hit_only=True)
+    
+    if len(nt_seq) == 0:
+        logging.warning("No sequence found for ampC.")
+        df_ampC = pd.DataFrame({"Gene": ["ampC"],
+                                "Allele": [""],
+                                "Coordinates": ["Sequence not found"],
+                                "Direction": [""],
+                                "Alignment": [""]})
+    else:
+        df_ampC = pd.DataFrame({"Gene": ["ampC"],
+                                "Allele": ["ampC"],
+                                "Coordinates": [genes_coord["ampC"]],
+                                "Direction": [dir_info["ampC"]],
+                                "Alignment": [algn_info["ampC"]]})
+    
+    ## Find variants in nt sequences
+    logging.info("ampC : Finding nucleotide variants...")
+    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                                   query_seq=nt_seq,
+                                                                   best_hit_only=True) if len(nt_seq) > 0 else [""]
+    
+    df_ampC["Nuc_identity"] = nt_identity
+    df_ampC["Frameshift"] = frameshift
+    df_ampC["Nuc_variants"] = nt_variants
+    
+    ## Convert nucleotide sequences to protein sequences
+    logging.info("ampC : Converting to protein sequences...")
+    aa_sequences = convert_sequences(sequences=nt_seq,
+                                     output_dir=output,
+                                     results_df=df_ampC) if len(nt_seq) > 0 else {}
+
+    ## Find the corresponding PDC sequence
+    logging.info("ampC : Finding corresponding PDC sequence...")
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
+        tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
+        fasta_path = tempfile_aa.name
+
+    best_hit_name = find_pdc_sequence(fasta_path, threads=threads)
+    pdc_result = f"{best_hit_name}"
+
+    df_ampC["Allele"] = [pdc_result]
+
+    ## Rename the key for the sequence with the right allele
+    aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
+
+    ## Find variants in aa sequences
+    logging.info("ampC : Finding protein variants...")
+    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                            query_seq=aa_sequences,
+                                                            strain=reference,
+                                                            results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
+    df_ampC["Prot_identity"] = identity_values
+    df_ampC["Prot_variants"] = aa_variants
+
+    return df_ampC
+
 def main():
     parser = argparse.ArgumentParser(description="CarbaProfiler: predict mutations related to carbapenem resistance.")
     parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {__version__}")
@@ -375,246 +633,28 @@ def main():
             sys.exit(1)
     
     # Regulators analysis
-    ## Reading reference sequences
-    ref_seq_nt = {}
-    with open(f"db/nt/{args.reference}.ffn", "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_nt[record.id] = str(record.seq)
-
-    ref_seq_aa_regulators = {}
-    with open(f"db/aa/{args.reference}.faa", "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_aa_regulators[record.id] = str(record.seq)
-
-    ## Initialize dataframe
-    df_regulators = pd.DataFrame({"Gene": list(ref_seq_nt.keys())})
-    df_regulators["Allele"] = list(ref_seq_nt.keys())
-
-    ## Alignment with Blastn
-    logging.info("Regulators : Running BLASTn...")
-    blastn_output = run_blastn(input=args.input,
-                               db=args.reference,
-                               threads=args.threads)
+    df_regulators = run_regulators_analysis(reference=args.reference,
+                                            input=args.input,
+                                            threads=args.threads,
+                                            output=args.output)
     
-    ## Nucleotide sequences extraction
-    logging.info("Regulators : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
-                                                                    input_genome=args.input,
-                                                                    output_dir=args.output)
-    df_regulators["Coordinates"] = df_regulators["Gene"].map(genes_coord)
-    df_regulators["Direction"] = df_regulators["Gene"].map(dir_info)
-    df_regulators["Alignment"] = df_regulators["Gene"].map(algn_info)
-
-    ## Find variants in nt sequences
-    logging.info("Regulators : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                    query_seq=nt_seq)
-    df_regulators["Nuc_identity"] = nt_identity
-    df_regulators["Frameshift"] = frameshift
-    df_regulators["Nuc_variants"] = nt_variants
-
-    ## Convert nucleotide sequences to protein sequences
-    logging.info("Regulators : Converting to protein sequences...")
-    aa_sequences = convert_sequences(sequences=nt_seq,
-                                     output_dir=args.output,
-                                     results_df=df_regulators)
-
-    ## Find variants in aa sequences
-    logging.info("Regulators : Finding protein variants...")
-    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
-                                                            query_seq=aa_sequences,
-                                                            strain=args.reference,
-                                                            results_df=df_regulators)
-    df_regulators["Prot_identity"] = identity_values
-    df_regulators["Prot_variants"] = aa_variants
 
     # oprD
-    ## Reading reference sequences
-    ref_seq_nt = {}
-    with open("db/nt/oprD.ffn", "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_nt[record.id] = str(record.seq)
-
-    ref_seq_aa = {}
-    with open("db/aa/OprD.faa", "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_aa[record.id] = str(record.seq)
-
-    ## Alignment with Blastn
-    logging.info("oprD : Running BLASTn...")
-    blastn_output = run_blastn(input=args.input,
-                               db="oprD",
-                               threads=args.threads)
-
-    ## Nucleotide sequences extraction
-    logging.info("oprD : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
-                                                                    input_genome=args.input,
-                                                                    output_dir=args.output,
-                                                                    best_hit_only=True)
-
-    if len(nt_seq) == 0:
-        logging.warning("No sequence found for oprD.")
-        df_oprD = pd.DataFrame({"Gene": ["oprD"],
-                                "Allele": [""],
-                                "Coordinates": ["Sequence not found"],
-                                "Direction": [""],
-                                "Alignment": [""]})
-    else:
-        best_hit = list(nt_seq.keys())[0]
-        df_oprD = pd.DataFrame({"Gene": ["oprD"],
-                                "Allele": [best_hit],
-                                "Coordinates": [genes_coord[best_hit]],
-                                "Direction": [dir_info[best_hit]],
-                                "Alignment": [algn_info[best_hit]]})    
-    
-    ## Find variants in nt sequences
-    logging.info("oprD : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                    query_seq=nt_seq,
-                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
-
-    df_oprD["Nuc_identity"] = nt_identity
-    df_oprD["Frameshift"] = frameshift
-    df_oprD["Nuc_variants"] = nt_variants
-
-    ## Convert nucleotide sequences to protein sequences
-    logging.info("oprD : Converting to protein sequences...")
-    aa_sequences = convert_sequences(sequences=nt_seq,
-                                     output_dir=args.output,
-                                     results_df=df_oprD) if len(nt_seq) > 0 else {}
-
-    ## Find variants in aa sequences
-    logging.info("oprD : Finding protein variants...")
-    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                            query_seq=aa_sequences,
-                                                            strain=args.reference,
-                                                            results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
-    df_oprD["Prot_identity"] = identity_values
-    df_oprD["Prot_variants"] = aa_variants
+    df_oprD = run_oprD_analysis(reference=args.reference,
+                                input=args.input,
+                                threads=args.threads,
+                                output=args.output)
 
     # oprD promoter
-    ## Reading reference sequences
-    ref_seq_nt = {}
-    with open("db/nt/oprD_prom.ffn", "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_nt[record.id] = str(record.seq)
-
-    ## Alignment with Blastn
-    logging.info("oprD promoter : Running BLASTn...")
-    blastn_output = run_blastn(input=args.input,
-                               db="oprD_prom",
-                               threads=args.threads)
-
-    ## Nucleotide sequences extraction
-    logging.info("oprD promoter : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
-                                                                    input_genome=args.input,
-                                                                    output_dir=args.output,
-                                                                    best_hit_only=True)
-
-    if len(nt_seq) == 0:
-        logging.warning("No sequence found for oprD promoter.")
-        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
-                                     "Allele": [""],
-                                     "Coordinates": ["Sequence not found"],
-                                     "Direction": [""],
-                                     "Alignment": [""]})
-    else:
-        best_hit = list(nt_seq.keys())[0]
-        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
-                                     "Allele": [best_hit],
-                                     "Coordinates": [genes_coord[best_hit]],
-                                     "Direction": [dir_info[best_hit]],
-                                     "Alignment": [algn_info[best_hit]]})    
-
-    ## Find variants in nt sequences
-    logging.info("oprD promoter : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                    query_seq=nt_seq,
-                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
-   
-    df_oprD_prom["Nuc_identity"] = nt_identity
-    df_oprD_prom["Frameshift"] = frameshift
-    df_oprD_prom["Nuc_variants"] = nt_variants
+    df_oprD_prom = run_oprD_prom_analysis(input=args.input,
+                                          threads=args.threads,
+                                          output=args.output)
 
     # ampC
-    ## Reading reference sequences
-    ref_seq_nt = {}
-    with open("db/nt/ampC.ffn", "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_nt[record.id] = str(record.seq)
-
-    ref_seq_aa = {}
-    with open("db/aa/AmpC.faa", "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_aa[record.id] = str(record.seq)
-
-    ## Alignment with Blastn
-    logging.info("ampC : Running BLASTn...")
-    blastn_output = run_blastn(input=args.input,
-                               db="ampC",
-                               threads=args.threads)
-
-    ## Nucleotide sequences extraction
-    logging.info("ampC : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
-                                                                    input_genome=args.input,
-                                                                    output_dir=args.output,
-                                                                    best_hit_only=True)
-    
-    if len(nt_seq) == 0:
-        logging.warning("No sequence found for ampC.")
-        df_ampC = pd.DataFrame({"Gene": ["ampC"],
-                                "Allele": [""],
-                                "Coordinates": ["Sequence not found"],
-                                "Direction": [""],
-                                "Alignment": [""]})
-    else:
-        df_ampC = pd.DataFrame({"Gene": ["ampC"],
-                                "Allele": ["ampC"],
-                                "Coordinates": [genes_coord["ampC"]],
-                                "Direction": [dir_info["ampC"]],
-                                "Alignment": [algn_info["ampC"]]})
-    
-    ## Find variants in nt sequences
-    logging.info("ampC : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                   query_seq=nt_seq,
-                                                                   best_hit_only=True) if len(nt_seq) > 0 else [""]
-    
-    df_ampC["Nuc_identity"] = nt_identity
-    df_ampC["Frameshift"] = frameshift
-    df_ampC["Nuc_variants"] = nt_variants
-    
-    ## Convert nucleotide sequences to protein sequences
-    logging.info("ampC : Converting to protein sequences...")
-    aa_sequences = convert_sequences(sequences=nt_seq,
-                                     output_dir=args.output,
-                                     results_df=df_ampC) if len(nt_seq) > 0 else {}
-
-    ## Find the corresponding PDC sequence
-    logging.info("ampC : Finding corresponding PDC sequence...")
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
-        tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
-        fasta_path = tempfile_aa.name
-
-    best_hit_name = find_pdc_sequence(fasta_path, threads=args.threads)
-    pdc_result = f"{best_hit_name}"
-
-    df_ampC["Allele"] = [pdc_result]
-
-    ## Rename the key for the sequence with the right allele
-    aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
-
-    ## Find variants in aa sequences
-    logging.info("ampC : Finding protein variants...")
-    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                            query_seq=aa_sequences,
-                                                            strain=args.reference,
-                                                            results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
-    df_ampC["Prot_identity"] = identity_values
-    df_ampC["Prot_variants"] = aa_variants
+    df_ampC = run_ampC_analysis(reference=args.reference,
+                                input=args.input,
+                                threads=args.threads,
+                                output=args.output)
 
     # Merge the 4 dataframes into a single dataframe
     final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom, df_ampC], ignore_index=True)
