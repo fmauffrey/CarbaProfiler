@@ -189,7 +189,7 @@ def convert_sequences(sequences, output_dir, results_df):
 
     # Iterate through the genes in the dataframe and convert nucleotide sequences to protein sequences
     for gene in results_df["Allele"]:
-        nt_results = results_df.loc[results_df["Allele"] == gene, "SNPs (nucleotides)"].values[0]
+        nt_results = results_df.loc[results_df["Allele"] == gene, "Nuc_variants"].values[0]
         if "ins" in nt_results or "del" in nt_results or nt_results == "Sequence not found" or nt_results == "":
             translated_sequences[gene] = "Not determined"
             continue
@@ -280,7 +280,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         protein = gene[0].upper() + gene[1:]
 
         # Get nucleotide variants results from the dataframe
-        nt_results = results_df.loc[results_df["Allele"] == gene, "SNPs (nucleotides)"].values[0]
+        nt_results = results_df.loc[results_df["Allele"] == gene, "Nuc_variants"].values[0]
 
         # If there is a frameshift mutation, skip amino acid variant analysis
         if "ins" in nt_results or "del" in nt_results:
@@ -419,7 +419,7 @@ def main():
     nt_variants, nt_identity = get_nucleotides_variants(ref_seq=ref_seq_nt,
                                                      query_seq=nt_seq)
     df_regulators["Nuc_identity"] = nt_identity
-    df_regulators["SNPs (nucleotides)"] = nt_variants
+    df_regulators["Nuc_variants"] = nt_variants
 
     ## Convert nucleotide sequences to protein sequences
     logging.info("Regulators : Converting to protein sequences...")
@@ -433,7 +433,7 @@ def main():
                                                                                        query_seq=aa_sequences,
                                                                                        strain=args.reference,
                                                                                        results_df=df_regulators)
-    df_regulators["New SNPs (amino acids)"] = new_aa_variants
+    df_regulators["Prot_variants"] = new_aa_variants
     df_regulators["Published SNPs (amino acids)"] = published_aa_variants
     df_regulators["Prot_identity"] = identity_values
 
@@ -484,7 +484,7 @@ def main():
                                                         best_hit_only=True) if len(nt_seq) > 0 else [""]
 
     df_oprD["Nuc_identity"] = nt_identity
-    df_oprD["SNPs (nucleotides)"] = nt_variants
+    df_oprD["Nuc_variants"] = nt_variants
 
     ## Convert nucleotide sequences to protein sequences
     logging.info("oprD : Converting to protein sequences...")
@@ -498,7 +498,7 @@ def main():
                                                                                        query_seq=aa_sequences,
                                                                                        strain=args.reference,
                                                                                        results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
-    df_oprD["New SNPs (amino acids)"] = new_aa_variants
+    df_oprD["Prot_variants"] = new_aa_variants
     df_oprD["Published SNPs (amino acids)"] = published_aa_variants
     df_oprD["Prot_identity"] = identity_values
 
@@ -544,7 +544,7 @@ def main():
                                                         best_hit_only=True) if len(nt_seq) > 0 else [""]
    
     df_oprD_prom["Nuc_identity"] = nt_identity
-    df_oprD_prom["SNPs (nucleotides)"] = nt_variants
+    df_oprD_prom["Nuc_variants"] = nt_variants
 
     # ampC
     ## Reading reference sequences
@@ -592,7 +592,7 @@ def main():
                                            best_hit_only=True) if len(nt_seq) > 0 else [""]
     
     df_ampC["Nuc_identity"] = nt_identity
-    df_ampC["SNPs (nucleotides)"] = nt_variants
+    df_ampC["Nuc_variants"] = nt_variants
     
 
     
