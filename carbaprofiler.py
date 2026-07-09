@@ -605,7 +605,7 @@ def main():
     parser.add_argument("-r", "--reference", help="Reference strain to use for mutation prediction.", default="PAO1", choices=["PAO1", "PA14"])
     parser.add_argument("-t", "--threads", help="Number of threads to use.", default=1, type=int)
     parser.add_argument("-o", "--output", help="If specified, save all results in output directory.")
-    parser.add_argument("--no-info", action="store_true", help="If specified, do not print info messages.")
+    parser.add_argument("--no-info", action="store_true", help="Skip INFO messages.")
     args = parser.parse_args()
 
     # Configure logging
