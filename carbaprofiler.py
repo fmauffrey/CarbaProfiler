@@ -183,10 +183,11 @@ def sequences_extraction(blast_output, input_genome, output_dir, best_hit_only=F
                 # Save sequence to a FASTA file if an output directory has been defined:
                 if output_dir:
                     os.makedirs(os.path.join(output_dir, "sequences"), exist_ok=True)
+                    genome_name = os.path.basename(input_genome)
                     new_record = SeqRecord(extracted_seq, 
                                         id=f"{gene}",
                                         name=f"{gene}", 
-                                        description=f"{aligned_length}_sequence_extracted_from_{input_genome}_at_position_({start}-{end})")
+                                        description=f"{aligned_length} sequence extracted from {genome_name} at position ({start}-{end})")
                     SeqIO.write(new_record, os.path.join(output_dir, "sequences", f"{gene}.ffn"), "fasta")
 
     return sequences, contig_info, alignement_info, direction_info
