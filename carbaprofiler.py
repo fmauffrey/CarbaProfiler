@@ -430,8 +430,8 @@ def main():
                                                             query_seq=aa_sequences,
                                                             strain=args.reference,
                                                             results_df=df_regulators)
-    df_regulators["Prot_variants"] = aa_variants
     df_regulators["Prot_identity"] = identity_values
+    df_regulators["Prot_variants"] = aa_variants
 
     # oprD
     ## Reading reference sequences
@@ -495,8 +495,8 @@ def main():
                                                             query_seq=aa_sequences,
                                                             strain=args.reference,
                                                             results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
-    df_oprD["Prot_variants"] = aa_variants
     df_oprD["Prot_identity"] = identity_values
+    df_oprD["Prot_variants"] = aa_variants
 
     # oprD promoter
     ## Reading reference sequences
@@ -618,8 +618,8 @@ def main():
                                                             query_seq=aa_sequences,
                                                             strain=args.reference,
                                                             results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
-    df_ampC["Prot_variants"] = aa_variants
     df_ampC["Prot_identity"] = identity_values
+    df_ampC["Prot_variants"] = aa_variants
 
     # Merge the 4 dataframes into a single dataframe
     final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom, df_ampC], ignore_index=True)
