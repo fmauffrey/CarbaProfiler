@@ -14,6 +14,12 @@ from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
 from Bio.Data import CodonTable
 
+# Define script and databases paths
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_DIR = os.path.join(SCRIPT_DIR, "db")
+NT_DB_DIR = os.path.join(DB_DIR, "nt")
+AA_DB_DIR = os.path.join(DB_DIR, "aa")
+
 
 def check_dependencies():
     """Check if required dependencies are installed."""
@@ -29,7 +35,7 @@ def run_blastn(input, db, threads):
 
     cmd = ["blastn",
            "-query", input,
-           "-db", f"db/nt/{db}", 
+           "-db", os.path.join(NT_DB_DIR, db),
            "-outfmt", "6 qseqid sseqid qstart qend sstart send slen", 
            "-evalue", "1e-20",
            "-perc_identity", "90",
@@ -278,7 +284,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
     """Find amino acid variants between reference strain and query sequences."""
 
     # Load the mutations catalog and filter on reference
-    catalog = pd.read_csv("db/catalog.tsv", sep="\t")
+    catalog = pd.read_csv(os.path.join(DB_DIR, "catalog.tsv"), sep="\t")
     catalog= catalog[catalog['Reference'] == strain]
 
     # For each gene, align the reference strain and query sequences and find variants
@@ -324,7 +330,7 @@ def find_pdc_sequence(input, threads):
 
     cmd = ["blastp",
            "-query", input,
-           "-db", f"db/aa/AmpC", 
+           "-db", os.path.join(AA_DB_DIR, "AmpC"),
            "-outfmt", "6", 
            "-evalue", "1e-20",
            "-max_hsps", "1",
@@ -345,12 +351,12 @@ def run_regulators_analysis(reference, input, threads, output):
 
 ## Reading reference sequences
     ref_seq_nt = {}
-    with open(f"db/nt/{reference}.ffn", "r") as ref_file:
+    with open(os.path.join(NT_DB_DIR, f"{reference}.ffn"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_nt[record.id] = str(record.seq)
 
     ref_seq_aa_regulators = {}
-    with open(f"db/aa/{reference}.faa", "r") as ref_file:
+    with open(os.path.join(AA_DB_DIR, f"{reference}.faa"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_aa_regulators[record.id] = str(record.seq)
 
@@ -403,12 +409,12 @@ def run_oprD_analysis(reference, input, threads, output):
 
 ## Reading reference sequences
     ref_seq_nt = {}
-    with open("db/nt/oprD.ffn", "r") as ref_file:
+    with open(os.path.join(NT_DB_DIR, "oprD.ffn"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_nt[record.id] = str(record.seq)
 
     ref_seq_aa = {}
-    with open("db/aa/OprD.faa", "r") as ref_file:
+    with open(os.path.join(AA_DB_DIR, "OprD.faa"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_aa[record.id] = str(record.seq)
 
@@ -472,7 +478,7 @@ def run_oprD_prom_analysis(input, threads, output):
 
     ## Reading reference sequences
     ref_seq_nt = {}
-    with open("db/nt/oprD_prom.ffn", "r") as ref_file:
+    with open(os.path.join(NT_DB_DIR, "oprD_prom.ffn"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_nt[record.id] = str(record.seq)
 
@@ -521,12 +527,12 @@ def run_ampC_analysis(reference, input, threads, output):
 
     ## Reading reference sequences
     ref_seq_nt = {}
-    with open("db/nt/ampC.ffn", "r") as ref_file:
+    with open(os.path.join(NT_DB_DIR, "ampC.ffn"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_nt[record.id] = str(record.seq)
 
     ref_seq_aa = {}
-    with open("db/aa/AmpC.faa", "r") as ref_file:
+    with open(os.path.join(AA_DB_DIR, "AmpC.faa"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_aa[record.id] = str(record.seq)
 
