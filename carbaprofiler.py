@@ -30,7 +30,7 @@ def run_blastn(input, db, threads):
     cmd = ["blastn",
            "-query", input,
            "-db", f"db/nt/{db}", 
-           "-outfmt", "6 qseqid sseqid qstart qend sstart send slen pident", 
+           "-outfmt", "6 qseqid sseqid qstart qend sstart send slen", 
            "-evalue", "1e-20",
            "-perc_identity", "90",
            "-max_hsps", "1",
@@ -131,11 +131,10 @@ def sequences_extraction(blast_output, input_genome, output_dir, best_hit_only=F
     contig_info = {}
     direction_info = {}
     alignement_info = {}
-    identity_info = {}
 
     for line in blast_output.splitlines():
         fields = line.split("\t")
-        qseqid, sseqid, qstart, qend, sstart, send, slen, id = fields[0], fields[1], int(fields[2]), int(fields[3]), int(fields[4]), int(fields[5]), int(fields[6]), float(fields[7])
+        qseqid, sseqid, qstart, qend, sstart, send, slen = fields[0], fields[1], int(fields[2]), int(fields[3]), int(fields[4]), int(fields[5]), int(fields[6])
 
         # Check the direction of the alignment
         direction = "forward" if int(sstart) < int(send) else "reverse"
@@ -150,7 +149,6 @@ def sequences_extraction(blast_output, input_genome, output_dir, best_hit_only=F
         coordinates.setdefault(qseqid, []).append((sseqid, int(qstart), int(qend), direction, aligned_length))
         contig_info[sseqid] = f"{qseqid}:{qstart}-{qend}"
         direction_info[sseqid] = direction
-        identity_info[sseqid] = id
 
         # For oprD and oprD_prom, keep only the best hit (first line)
         if best_hit_only:
@@ -178,7 +176,7 @@ def sequences_extraction(blast_output, input_genome, output_dir, best_hit_only=F
                                         description=f"{aligned_length}_sequence_extracted_from_{input_genome}_at_position_({start}-{end})")
                     SeqIO.write(new_record, os.path.join(output_dir, "sequences", f"{gene}.ffn"), "fasta")
 
-    return sequences, contig_info, alignement_info, direction_info, identity_info
+    return sequences, contig_info, alignement_info, direction_info
 
 def convert_sequences(sequences, output_dir, results_df):
     """Convert nucleotide sequences to protein sequences if no frameshift mutation detected."""
@@ -190,8 +188,8 @@ def convert_sequences(sequences, output_dir, results_df):
     translated_sequences = {}
 
     # Iterate through the genes in the dataframe and convert nucleotide sequences to protein sequences
-    for gene in results_df["Version"]:
-        nt_results = results_df.loc[results_df["Version"] == gene, "SNPs (nucleotides)"].values[0]
+    for gene in results_df["Allele"]:
+        nt_results = results_df.loc[results_df["Allele"] == gene, "SNPs (nucleotides)"].values[0]
         if "ins" in nt_results or "del" in nt_results or nt_results == "Sequence not found" or nt_results == "":
             translated_sequences[gene] = "Not determined"
             continue
@@ -228,6 +226,8 @@ def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
 
     # For regulators, iterate through each gene and align the reference with query sequences
     all_variants = []
+    identity_values = []
+
     if not best_hit_only:
         for gene in ref_seq:
             reference = ref_seq[gene]
@@ -243,7 +243,8 @@ def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
                 all_variants.append("")
                 continue
 
-            variants = get_mutations(ref_seq=reference, query_seq=query[0])
+            variants, identity = get_mutations(ref_seq=reference, query_seq=query[0])
+            identity_values.append(identity)
 
             all_variants.append(", ".join(variants) if variants else "")
 
@@ -254,11 +255,12 @@ def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
         query = query_seq[best_hit][0]
 
         # Find mutations between the reference and query sequences
-        variants = get_mutations(ref_seq=reference, query_seq=query)
+        variants, identity = get_mutations(ref_seq=reference, query_seq=query)
+        identity_values.append(identity)
 
         all_variants.append(", ".join(variants) if variants else "")
 
-    return all_variants
+    return all_variants, identity_values
 
 def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
     """Find amino acid variants between reference strain and query sequences."""
@@ -272,30 +274,33 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
     published_variants = []
     identity_values = []
 
-    for gene in results_df["Version"]:
+    for gene in results_df["Allele"]:
 
         # Write the protein name with capital letter
         protein = gene[0].upper() + gene[1:]
 
         # Get nucleotide variants results from the dataframe
-        nt_results = results_df.loc[results_df["Version"] == gene, "SNPs (nucleotides)"].values[0]
+        nt_results = results_df.loc[results_df["Allele"] == gene, "SNPs (nucleotides)"].values[0]
 
         # If there is a frameshift mutation, skip amino acid variant analysis
         if "ins" in nt_results or "del" in nt_results:
             new_variants.append("Frameshift mutation")
             published_variants.append("")
+            identity_values.append("")
             continue
 
         # If there is no mutation or partial sequence,skip amino acid variant analysis
         if nt_results == "":
             new_variants.append("")
             published_variants.append("")
+            identity_values.append("")
             continue
 
         # If no sequence was found, skip amino acid variant analysis
         if nt_results == "Sequence not found":
             new_variants.append("")
             published_variants.append("")
+            identity_values.append("")
             continue
 
         # Else, perform amino acid variant analysis
@@ -392,7 +397,7 @@ def main():
 
     ## Initialize dataframe
     df_regulators = pd.DataFrame({"Gene": list(ref_seq_nt.keys())})
-    df_regulators["Version"] = list(ref_seq_nt.keys())
+    df_regulators["Allele"] = list(ref_seq_nt.keys())
 
     ## Alignment with Blastn
     logging.info("Regulators : Running BLASTn...")
@@ -402,18 +407,18 @@ def main():
     
     ## Nucleotide sequences extraction
     logging.info("Regulators : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info, id_info = sequences_extraction(blast_output=blastn_output,
-                                                                             input_genome=args.input,
-                                                                             output_dir=args.output)
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+                                                                    input_genome=args.input,
+                                                                    output_dir=args.output)
     df_regulators["Coordinates"] = df_regulators["Gene"].map(genes_coord)
     df_regulators["Direction"] = df_regulators["Gene"].map(dir_info)
     df_regulators["Alignment"] = df_regulators["Gene"].map(algn_info)
-    df_regulators["Nuc_identity"] = df_regulators["Gene"].map(id_info)
 
     ## Find variants in nt sequences
     logging.info("Regulators : Finding nucleotide variants...")
-    nt_variants = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                           query_seq=nt_seq)
+    nt_variants, nt_identity = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                     query_seq=nt_seq)
+    df_regulators["Nuc_identity"] = nt_identity
     df_regulators["SNPs (nucleotides)"] = nt_variants
 
     ## Convert nucleotide sequences to protein sequences
@@ -452,7 +457,7 @@ def main():
 
     ## Nucleotide sequences extraction
     logging.info("oprD : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info, id_info = sequences_extraction(blast_output=blastn_output,
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
                                                                     input_genome=args.input,
                                                                     output_dir=args.output,
                                                                     best_hit_only=True)
@@ -460,25 +465,25 @@ def main():
     if len(nt_seq) == 0:
         logging.warning("No sequence found for oprD.")
         df_oprD = pd.DataFrame({"Gene": ["oprD"],
-                                "Version": [""],
+                                "Allele": [""],
                                 "Coordinates": ["Sequence not found"],
                                 "Direction": [""],
-                                "Alignment": [""],
-                                "Nuc_identity": [""],})
+                                "Alignment": [""]})
     else:
         best_hit = list(nt_seq.keys())[0]
         df_oprD = pd.DataFrame({"Gene": ["oprD"],
-                                "Version": [best_hit],
+                                "Allele": [best_hit],
                                 "Coordinates": [genes_coord[best_hit]],
                                 "Direction": [dir_info[best_hit]],
-                                "Alignment": [algn_info[best_hit]],
-                                "Nuc_identity": [id_info[best_hit]],})    
+                                "Alignment": [algn_info[best_hit]]})    
     
     ## Find variants in nt sequences
     logging.info("oprD : Finding nucleotide variants...")
-    nt_variants = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                           query_seq=nt_seq,
-                                           best_hit_only=True) if len(nt_seq) > 0 else [""]
+    nt_variants, nt_identity = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                        query_seq=nt_seq,
+                                                        best_hit_only=True) if len(nt_seq) > 0 else [""]
+
+    df_oprD["Nuc_identity"] = nt_identity
     df_oprD["SNPs (nucleotides)"] = nt_variants
 
     ## Convert nucleotide sequences to protein sequences
@@ -512,7 +517,7 @@ def main():
 
     ## Nucleotide sequences extraction
     logging.info("oprD promoter : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info, id_info = sequences_extraction(blast_output=blastn_output,
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
                                                                     input_genome=args.input,
                                                                     output_dir=args.output,
                                                                     best_hit_only=True)
@@ -520,30 +525,26 @@ def main():
     if len(nt_seq) == 0:
         logging.warning("No sequence found for oprD promoter.")
         df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
-                                     "Version": [""],
+                                     "Allele": [""],
                                      "Coordinates": ["Sequence not found"],
                                      "Direction": [""],
-                                     "Alignment": [""],
-                                     "Nuc_identity": [""]})
+                                     "Alignment": [""]})
     else:
         best_hit = list(nt_seq.keys())[0]
         df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
-                                     "Version": [best_hit],
+                                     "Allele": [best_hit],
                                      "Coordinates": [genes_coord[best_hit]],
                                      "Direction": [dir_info[best_hit]],
-                                     "Alignment": [algn_info[best_hit]],
-                                     "Nuc_identity": [id_info[best_hit]]})    
+                                     "Alignment": [algn_info[best_hit]]})    
 
     ## Find variants in nt sequences
     logging.info("oprD promoter : Finding nucleotide variants...")
-    nt_variants = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                           query_seq=nt_seq,
-                                           best_hit_only=True) if len(nt_seq) > 0 else [""]
+    nt_variants, nt_identity = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                        query_seq=nt_seq,
+                                                        best_hit_only=True) if len(nt_seq) > 0 else [""]
+   
+    df_oprD_prom["Nuc_identity"] = nt_identity
     df_oprD_prom["SNPs (nucleotides)"] = nt_variants
-
-    ## Fill amino acid variants columns with empty values since oprD promoter is non-coding
-    df_oprD_prom["New SNPs (amino acids)"] = [""]
-    df_oprD_prom["Published SNPs (amino acids)"] = [""]
 
     # ampC
     ## Reading reference sequences
@@ -565,7 +566,7 @@ def main():
 
     ## Nucleotide sequences extraction
     logging.info("ampC : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info, id_info = sequences_extraction(blast_output=blastn_output,
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
                                                                     input_genome=args.input,
                                                                     output_dir=args.output,
                                                                     best_hit_only=True)
@@ -573,24 +574,24 @@ def main():
     if len(nt_seq) == 0:
         logging.warning("No sequence found for ampC.")
         df_ampC = pd.DataFrame({"Gene": ["ampC"],
-                                "Version": [""],
+                                "Allele": [""],
                                 "Coordinates": ["Sequence not found"],
                                 "Direction": [""],
-                                "Alignment": [""],
-                                "Nuc_identity": [""]})
+                                "Alignment": [""]})
     else:
         df_ampC = pd.DataFrame({"Gene": ["ampC"],
-                                "Version": ["ampC"],
+                                "Allele": ["ampC"],
                                 "Coordinates": [genes_coord["ampC"]],
                                 "Direction": [dir_info["ampC"]],
-                                "Alignment": [algn_info["ampC"]],
-                                "Nuc_identity": [id_info["ampC"]]})
+                                "Alignment": [algn_info["ampC"]]})
     
     ## Find variants in nt sequences
     logging.info("ampC : Finding nucleotide variants...")
-    nt_variants = get_nucleotides_variants(ref_seq=ref_seq_nt,
+    nt_variants, nt_identity = get_nucleotides_variants(ref_seq=ref_seq_nt,
                                            query_seq=nt_seq,
                                            best_hit_only=True) if len(nt_seq) > 0 else [""]
+    
+    df_ampC["Nuc_identity"] = nt_identity
     df_ampC["SNPs (nucleotides)"] = nt_variants
     
 
@@ -610,7 +611,7 @@ def main():
     best_hit_name, best_hit_similarity = find_pdc_sequence(fasta_path, threads=args.threads)
     pdc_result = f"{best_hit_name}"
 
-    df_ampC["Version"] = [pdc_result]
+    df_ampC["Allele"] = [pdc_result]
 
     # Merge the 4 dataframes into a single dataframe
     final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom, df_ampC], ignore_index=True)
