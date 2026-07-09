@@ -295,12 +295,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         frameshift = results_df.loc[results_df["Allele"] == gene, "Frameshift"].values[0]
 
         # If no sequence or frameshifted sequence or no nt variant, don't do prot analysis
-        if frameshift == "Yes":
-            variants.append("Frameshift mutation")
-            identity_values.append("")
-            continue
-
-        if nt_results == "" or nt_results == "Sequence not found":
+        if frameshift == "Yes" or nt_results == "" or nt_results == "Sequence not found":
             variants.append("")
             identity_values.append("")
             continue
