@@ -319,7 +319,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         # Check of the detected variants are in the mutations catalog. If not, write it between brackets
         for index, mutation in enumerate(detected_variants):
             if mutation not in filt_catalog["Mutation"].values:
-                detected_variants[index] = f"({mutation})"
+                detected_variants[index] = f"[{mutation}]"
 
         variants[gene] = ", ".join(detected_variants)
 
