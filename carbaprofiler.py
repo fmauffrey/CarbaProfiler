@@ -451,31 +451,31 @@ def run_oprD_analysis(reference, input, threads, output):
                                 "Direction": [dir_info[best_hit]],
                                 "Alignment": [algn_info[best_hit]]})    
     
-    ## Find variants in nt sequences
-    logging.info("oprD : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                    query_seq=nt_seq,
-                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
+        ## Find variants in nt sequences
+        logging.info("oprD : Finding nucleotide variants...")
+        nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                                        query_seq=nt_seq,
+                                                                        best_hit_only=True) if len(nt_seq) > 0 else [""]
 
-    df_oprD["Nuc_identity"] = df_oprD["Allele"].map(nt_identity)
-    df_oprD["Frameshift"] = df_oprD["Allele"].map(frameshift)
-    df_oprD["Nuc_variants"] = df_oprD["Allele"].map(nt_variants)
+        df_oprD["Nuc_identity"] = df_oprD["Allele"].map(nt_identity)
+        df_oprD["Frameshift"] = df_oprD["Allele"].map(frameshift)
+        df_oprD["Nuc_variants"] = df_oprD["Allele"].map(nt_variants)
 
-    ## Convert nucleotide sequences to protein sequences
-    logging.info("oprD : Converting to protein sequences...")
-    aa_sequences = convert_sequences(sequences=nt_seq,
-                                     output_dir=output,
-                                     results_df=df_oprD) if len(nt_seq) > 0 else {}
+        ## Convert nucleotide sequences to protein sequences
+        logging.info("oprD : Converting to protein sequences...")
+        aa_sequences = convert_sequences(sequences=nt_seq,
+                                        output_dir=output,
+                                        results_df=df_oprD) if len(nt_seq) > 0 else {}
 
-    ## Find variants in aa sequences
-    logging.info("oprD : Finding protein variants...")
-    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                            query_seq=aa_sequences,
-                                                            strain=reference,
-                                                            results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
-    
-    df_oprD["Prot_identity"] = df_oprD["Allele"].map(identity_values)
-    df_oprD["Prot_variants"] = df_oprD["Allele"].map(aa_variants)
+        ## Find variants in aa sequences
+        logging.info("oprD : Finding protein variants...")
+        aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                                query_seq=aa_sequences,
+                                                                strain=reference,
+                                                                results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
+        
+        df_oprD["Prot_identity"] = df_oprD["Allele"].map(identity_values)
+        df_oprD["Prot_variants"] = df_oprD["Allele"].map(aa_variants)
 
     return df_oprD
 
@@ -516,15 +516,15 @@ def run_oprD_prom_analysis(input, threads, output):
                                      "Direction": [dir_info[best_hit]],
                                      "Alignment": [algn_info[best_hit]]})    
 
-    ## Find variants in nt sequences
-    logging.info("oprD promoter : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                    query_seq=nt_seq,
-                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
-   
-    df_oprD_prom["Nuc_identity"] = df_oprD_prom["Allele"].map(nt_identity)
-    df_oprD_prom["Frameshift"] = df_oprD_prom["Allele"].map(frameshift)
-    df_oprD_prom["Nuc_variants"] = df_oprD_prom["Allele"].map(nt_variants)
+        ## Find variants in nt sequences
+        logging.info("oprD promoter : Finding nucleotide variants...")
+        nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                                        query_seq=nt_seq,
+                                                                        best_hit_only=True) if len(nt_seq) > 0 else [""]
+    
+        df_oprD_prom["Nuc_identity"] = df_oprD_prom["Allele"].map(nt_identity)
+        df_oprD_prom["Frameshift"] = df_oprD_prom["Allele"].map(frameshift)
+        df_oprD_prom["Nuc_variants"] = df_oprD_prom["Allele"].map(nt_variants)
 
     return df_oprD_prom
 
@@ -569,45 +569,45 @@ def run_ampC_analysis(reference, input, threads, output):
                                 "Direction": [dir_info["ampC"]],
                                 "Alignment": [algn_info["ampC"]]})
     
-    ## Find variants in nt sequences
-    logging.info("ampC : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                   query_seq=nt_seq,
-                                                                   best_hit_only=True) if len(nt_seq) > 0 else [""]
-    
-    df_ampC["Nuc_identity"] = df_ampC["Allele"].map(nt_identity)
-    df_ampC["Frameshift"] = df_ampC["Allele"].map(frameshift)
-    df_ampC["Nuc_variants"] = df_ampC["Allele"].map(nt_variants)
-    
-    ## Convert nucleotide sequences to protein sequences
-    logging.info("ampC : Converting to protein sequences...")
-    aa_sequences = convert_sequences(sequences=nt_seq,
-                                     output_dir=output,
-                                     results_df=df_ampC) if len(nt_seq) > 0 else {}
+        ## Find variants in nt sequences
+        logging.info("ampC : Finding nucleotide variants...")
+        nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+                                                                    query_seq=nt_seq,
+                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
+        
+        df_ampC["Nuc_identity"] = df_ampC["Allele"].map(nt_identity)
+        df_ampC["Frameshift"] = df_ampC["Allele"].map(frameshift)
+        df_ampC["Nuc_variants"] = df_ampC["Allele"].map(nt_variants)
+        
+        ## Convert nucleotide sequences to protein sequences
+        logging.info("ampC : Converting to protein sequences...")
+        aa_sequences = convert_sequences(sequences=nt_seq,
+                                        output_dir=output,
+                                        results_df=df_ampC) if len(nt_seq) > 0 else {}
 
-    ## Find the corresponding PDC sequence
-    logging.info("ampC : Finding corresponding PDC sequence...")
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
-        tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
-        fasta_path = tempfile_aa.name
+        ## Find the corresponding PDC sequence
+        logging.info("ampC : Finding corresponding PDC sequence...")
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
+            tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
+            fasta_path = tempfile_aa.name
 
-    best_hit_name = find_pdc_sequence(fasta_path, threads=threads)
-    pdc_result = f"{best_hit_name}"
+        best_hit_name = find_pdc_sequence(fasta_path, threads=threads)
+        pdc_result = f"{best_hit_name}"
 
-    df_ampC["Allele"] = [pdc_result]
+        df_ampC["Allele"] = [pdc_result]
 
-    ## Rename the key for the sequence with the right allele
-    aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
+        ## Rename the key for the sequence with the right allele
+        aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
 
-    ## Find variants in aa sequences
-    logging.info("ampC : Finding protein variants...")
-    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                            query_seq=aa_sequences,
-                                                            strain=reference,
-                                                            results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
-    
-    df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
-    df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
+        ## Find variants in aa sequences
+        logging.info("ampC : Finding protein variants...")
+        aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                                query_seq=aa_sequences,
+                                                                strain=reference,
+                                                                results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
+        
+        df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
+        df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
 
     return df_ampC
 
