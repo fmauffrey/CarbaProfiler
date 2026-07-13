@@ -136,14 +136,14 @@ def get_mutations(ref_seq, query_seq):
     
     return variants, identity, frameshift
 
-def sequences_extraction(blast_output, input_genome, output_dir, best_hit_only=False):
+def sequences_extraction(genes, blast_output, input_genome, output_dir, best_hit_only=False):
     """Extract nucleotide sequences from the input FASTA file based on BLAST results."""
 
-    # Extract coordinates from blast results
+    # Initialize dictionaries with default values for all analyzed genes
     coordinates = {}
-    contig_info = {}
-    direction_info = {}
-    alignement_info = {}
+    contig_info = {gene : "Sequence not found" for gene in genes}
+    direction_info = {gene : "" for gene in genes}
+    alignement_info = {gene : "" for gene in genes}
 
     for line in blast_output.splitlines():
         fields = line.split("\t")
@@ -205,7 +205,7 @@ def convert_sequences(sequences, output_dir, results_df):
     for gene in results_df["Allele"]:
         alignment = results_df.loc[results_df["Allele"] == gene, "Alignment"].values[0]
         frameshift = results_df.loc[results_df["Allele"] == gene, "Frameshift"].values[0]
-        if frameshift == "Yes" or alignment == "Partial":
+        if frameshift == "Yes" or alignment == "Partial" or alignment == "":
             translated_sequences[gene] = "Not determined"
             continue
 
@@ -236,13 +236,13 @@ def convert_sequences(sequences, output_dir, results_df):
 
     return translated_sequences
 
-def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
+def get_nucleotides_variants(genes, ref_seq, query_seq, best_hit_only=False):
     """Find variants between reference and query sequences."""
 
     # For regulators, iterate through each gene and align the reference with query sequences
-    all_variants = {}
-    identity_values = {}
-    frameshift_values = {}
+    all_variants = {gene: "" for gene in genes}
+    identity_values = {gene: "" for gene in genes}
+    frameshift_values = {gene: "" for gene in genes}
 
     if not best_hit_only:
         for gene in ref_seq:
@@ -251,12 +251,10 @@ def get_nucleotides_variants(ref_seq, query_seq, best_hit_only=False):
 
             if not query:
                 logging.warning(f"No sequence found for {gene}.")
-                all_variants[gene] = "Sequence not found"
                 continue
 
             if query[1] == "Partial":
                 logging.warning(f"Partial sequence found for {gene}.")
-                all_variants[gene] = ""
                 continue
 
             variants, identity, frameshift = get_mutations(ref_seq=reference, query_seq=query[0])
@@ -351,7 +349,7 @@ def find_pdc_sequence(input, threads):
 def run_regulators_analysis(reference, input, threads, output):
     """Find, extract and analyse regulators gene"""
 
-## Reading reference sequences
+    ## Reading reference sequences
     ref_seq_nt = {}
     with open(os.path.join(NT_DB_DIR, f"{reference}.ffn"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
@@ -363,8 +361,9 @@ def run_regulators_analysis(reference, input, threads, output):
             ref_seq_aa_regulators[record.id] = str(record.seq)
 
     ## Initialize dataframe
-    df_regulators = pd.DataFrame({"Gene": list(ref_seq_nt.keys())})
-    df_regulators["Allele"] = list(ref_seq_nt.keys())
+    ref_genes = list(ref_seq_nt.keys())
+    df_regulators = pd.DataFrame({"Gene": ref_genes})
+    df_regulators["Allele"] = ref_genes
 
     ## Alignment with Blastn
     logging.info("Regulators : Running BLASTn...")
@@ -374,7 +373,8 @@ def run_regulators_analysis(reference, input, threads, output):
     
     ## Nucleotide sequences extraction
     logging.info("Regulators : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=ref_genes,
+                                                                    blast_output=blastn_output,
                                                                     input_genome=input,
                                                                     output_dir=output)
     
@@ -384,7 +384,8 @@ def run_regulators_analysis(reference, input, threads, output):
 
     ## Find variants in nt sequences
     logging.info("Regulators : Finding nucleotide variants...")
-    nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+    nt_variants, nt_identity, frameshift = get_nucleotides_variants(genes=ref_genes,
+                                                                    ref_seq=ref_seq_nt,
                                                                     query_seq=nt_seq)
     
     df_regulators["Nuc_identity"] = df_regulators["Gene"].map(nt_identity)
@@ -431,7 +432,8 @@ def run_oprD_analysis(reference, input, threads, output):
 
     ## Nucleotide sequences extraction
     logging.info("oprD : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=["oprD"],
+                                                                    blast_output=blastn_output,
                                                                     input_genome=input,
                                                                     output_dir=output,
                                                                     best_hit_only=True)
@@ -453,7 +455,8 @@ def run_oprD_analysis(reference, input, threads, output):
     
         ## Find variants in nt sequences
         logging.info("oprD : Finding nucleotide variants...")
-        nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+        nt_variants, nt_identity, frameshift = get_nucleotides_variants(genes=["oprD"],
+                                                                        ref_seq=ref_seq_nt,
                                                                         query_seq=nt_seq,
                                                                         best_hit_only=True) if len(nt_seq) > 0 else [""]
 
@@ -496,7 +499,8 @@ def run_oprD_prom_analysis(input, threads, output):
 
     ## Nucleotide sequences extraction
     logging.info("oprD promoter : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=["oprD_prom"],
+                                                                    blast_output=blastn_output,
                                                                     input_genome=input,
                                                                     output_dir=output,
                                                                     best_hit_only=True)
@@ -518,7 +522,8 @@ def run_oprD_prom_analysis(input, threads, output):
 
         ## Find variants in nt sequences
         logging.info("oprD promoter : Finding nucleotide variants...")
-        nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
+        nt_variants, nt_identity, frameshift = get_nucleotides_variants(genes=["oprD_prom"],
+                                                                        ref_seq=ref_seq_nt,
                                                                         query_seq=nt_seq,
                                                                         best_hit_only=True) if len(nt_seq) > 0 else [""]
     
@@ -550,7 +555,8 @@ def run_ampC_analysis(reference, input, threads, output):
 
     ## Nucleotide sequences extraction
     logging.info("ampC : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(blast_output=blastn_output,
+    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=["ampC"],
+                                                                    blast_output=blastn_output,
                                                                     input_genome=input,
                                                                     output_dir=output,
                                                                     best_hit_only=True)
@@ -571,9 +577,10 @@ def run_ampC_analysis(reference, input, threads, output):
     
         ## Find variants in nt sequences
         logging.info("ampC : Finding nucleotide variants...")
-        nt_variants, nt_identity, frameshift = get_nucleotides_variants(ref_seq=ref_seq_nt,
-                                                                    query_seq=nt_seq,
-                                                                    best_hit_only=True) if len(nt_seq) > 0 else [""]
+        nt_variants, nt_identity, frameshift = get_nucleotides_variants(genes=["ampC"],
+                                                                        ref_seq=ref_seq_nt,
+                                                                        query_seq=nt_seq,
+                                                                        best_hit_only=True) if len(nt_seq) > 0 else [""]
         
         df_ampC["Nuc_identity"] = df_ampC["Allele"].map(nt_identity)
         df_ampC["Frameshift"] = df_ampC["Allele"].map(frameshift)
