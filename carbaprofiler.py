@@ -87,7 +87,6 @@ def get_mutations(ref_seq, query_seq):
     query_pos = 0
     i = 0
     matches = 0
-    frameshift_len = 0
 
     while i < len(ref_aligned):
 
@@ -122,8 +121,6 @@ def get_mutations(ref_seq, query_seq):
                 query_pos += 1
                 i += 1
 
-            frameshift_len += len(inserted)
-
             variants.append(f"ins{len(inserted)}bp({start + 1}-{query_pos})")
 
             continue
@@ -139,17 +136,13 @@ def get_mutations(ref_seq, query_seq):
                 ref_pos += 1
                 i += 1
 
-            frameshift_len += len(deleted)
-
             variants.append(f"del{len(deleted)}bp({start}-{ref_pos})")
 
             continue
     
     identity = round((matches/len(ref_seq)),3) * 100 if len(ref_seq) > 0 else 0
-
-    frameshift = "Yes" if frameshift_len % 3 != 0 else "No"
     
-    return variants, identity, frameshift
+    return variants, identity
 
 def sequences_extraction(genes, blast_output, input_genome, output_dir, best_hit_only=False):
     """Extract nucleotide sequences from the input FASTA file based on BLAST results."""
@@ -272,9 +265,9 @@ def get_nucleotides_variants(genes, ref_seq, query_seq, best_hit_only=False):
                 logging.warning(f"Partial sequence found for {gene}.")
                 continue
 
-            variants, identity, frameshift = get_mutations(ref_seq=reference, query_seq=query[0])
+            variants, identity = get_mutations(ref_seq=reference, query_seq=query[0])
             identity_values[gene] = identity
-            frameshift_values[gene] = frameshift
+            frameshift_values[gene] = "No" if len(query[0])%3 == 0 else "Yes"
 
             # Join as one string
             all_variants[gene] = ", ".join(variants) if variants else ""
@@ -286,9 +279,9 @@ def get_nucleotides_variants(genes, ref_seq, query_seq, best_hit_only=False):
         query = query_seq[best_hit][0]
 
         # Find mutations between the reference and query sequences
-        variants, identity, frameshift = get_mutations(ref_seq=reference, query_seq=query)
+        variants, identity = get_mutations(ref_seq=reference, query_seq=query)
         identity_values[best_hit] = identity
-        frameshift_values[best_hit] = frameshift
+        frameshift_values[best_hit] = "No" if len(query)%3 == 0 else "Yes"
 
         # Join as one string
         all_variants[best_hit] = ", ".join(variants) if variants else ""
@@ -325,7 +318,7 @@ def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
         reference = ref_seq[protein]
         query = query_seq[protein]
 
-        detected_variants, identity, frameshift = get_mutations(ref_seq=reference, query_seq=query)
+        detected_variants, identity = get_mutations(ref_seq=reference, query_seq=query)
         identity_values[gene] = identity
 
         # Filter mutation catalog on corresponding gene
