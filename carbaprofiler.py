@@ -200,11 +200,12 @@ def convert_sequences(sequences, output_dir, results_df):
 
     # Initialize a dictionary to store amino acid sequences
     translated_sequences = {}
-  
+
     # Iterate through the genes in the dataframe and convert nucleotide sequences to protein sequences
     for gene in results_df["Allele"]:
-        nt_results = results_df.loc[results_df["Allele"] == gene, "Nuc_variants"].values[0]
-        if "ins" in nt_results or "del" in nt_results or nt_results == "Sequence not found" or nt_results == "":
+        alignment = results_df.loc[results_df["Allele"] == gene, "Alignment"].values[0]
+        frameshift = results_df.loc[results_df["Allele"] == gene, "Frameshift"].values[0]
+        if frameshift == "Yes" or alignment == "Partial":
             translated_sequences[gene] = "Not determined"
             continue
 
