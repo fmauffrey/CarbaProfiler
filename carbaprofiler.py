@@ -192,8 +192,8 @@ def sequences_extraction(genes, blast_output, input_genome, output_dir, best_hit
             for gene, start, end, direction, aligned_length in coordinates[record.id]:
                 extracted_seq = Seq(record.seq[start-1:end]) if direction == "forward" else Seq(record.seq[start-1:end]).reverse_complement()
 
-                # Store the extracted nucleotide sequence
-                sequences[gene] = (str(extracted_seq), aligned_length)
+                # Store the extracted nucleotide sequence with capitals letters
+                sequences[gene] = (str(extracted_seq).upper(), aligned_length)
 
                 # Save sequence to a FASTA file if an output directory has been defined:
                 if output_dir:
