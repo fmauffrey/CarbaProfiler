@@ -9,6 +9,7 @@ import subprocess
 import logging
 import tempfile
 import pandas as pd
+from pathlib import Path
 from Bio import SeqIO, Align
 from Bio.Seq import Seq
 from Bio.SeqRecord import SeqRecord
@@ -20,6 +21,20 @@ DB_DIR = os.path.join(SCRIPT_DIR, "db")
 NT_DB_DIR = os.path.join(DB_DIR, "nt")
 AA_DB_DIR = os.path.join(DB_DIR, "aa")
 
+def check_file(input):
+    """Verify that the input file exists and is well formated"""
+
+    path = Path(input)
+
+    if not path.exists():
+        logging.error(f"{input} not found.")
+        exit(1)
+
+    fasta = SeqIO.parse(input, "fasta")
+    
+    if not any(fasta):
+        logging.error(f"{input} is not a fasta file or is empty.")
+        exit(1)
 
 def check_dependencies():
     """Check if required dependencies are installed."""
@@ -633,6 +648,9 @@ def main():
                         format="[{asctime}] [{levelname}] {message}",
                         style="{",
                         datefmt="%H:%M:%S")
+
+    # Check input files
+    check_file(input=args.input)
 
     # Starting messages
     logging.info(f"PseudoCarba version {__version__}")
