@@ -602,17 +602,18 @@ def run_ampC_analysis(reference, input, threads, output):
 
         ## Find the corresponding PDC sequence
         logging.info("ampC : Finding corresponding PDC sequence...")
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
-            tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
-            fasta_path = tempfile_aa.name
+        if aa_sequences["ampC"] != "Not determined":
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
+                tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
+                fasta_path = tempfile_aa.name
 
-        best_hit_name = find_pdc_sequence(fasta_path, threads=threads)
-        pdc_result = f"{best_hit_name}"
+            best_hit_name = find_pdc_sequence(fasta_path, threads=threads)
+            pdc_result = f"{best_hit_name}"
 
-        df_ampC["Allele"] = [pdc_result]
+            df_ampC["Allele"] = [pdc_result]
 
-        ## Rename the key for the sequence with the right allele
-        aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
+            ## Rename the key for the sequence with the right allele
+            aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
 
         ## Find variants in aa sequences
         logging.info("ampC : Finding protein variants...")
