@@ -6,9 +6,9 @@
   "description": "PA14.ffn",
   "number-of-letters": 20691,
   "number-of-sequences": 22,
-  "last-updated": "2026-07-07T17:04:00",
+  "last-updated": "2026-07-13T09:41:00",
   "number-of-volumes": 1,
-  "bytes-total": 46581,
+  "bytes-total": 44249,
   "bytes-to-cache": 5544,
   "files": [
     "PA14.ndb",
