@@ -602,7 +602,7 @@ def run_ampC_analysis(reference, input, threads, output):
 
         ## Find the corresponding PDC sequence
         logging.info("ampC : Finding corresponding PDC sequence...")
-        if aa_sequences["ampC"] != "Not determined":
+        if aa_sequences["AmpC"] != "Not determined":
             with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
                 tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
                 fasta_path = tempfile_aa.name
