@@ -78,8 +78,8 @@ def get_mutations(ref_seq, query_seq):
 
     alignment = aligner.align(ref_seq, query_seq)[0]
 
-    ref_aligned = alignment[0]
-    query_aligned = alignment[1]
+    ref_aligned = alignment[0].upper()
+    query_aligned = alignment[1].upper()
 
     variants = []
 
