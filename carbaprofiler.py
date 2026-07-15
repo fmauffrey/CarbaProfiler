@@ -214,7 +214,8 @@ def convert_sequences(sequences, output_dir, results_df):
         alignment = results_df.loc[results_df["Allele"] == gene, "Alignment"].values[0]
         frameshift = results_df.loc[results_df["Allele"] == gene, "Frameshift"].values[0]
         if frameshift == "Yes" or alignment == "Partial" or alignment == "":
-            translated_sequences[gene] = "Not determined"
+            protein = gene[0].upper() + gene[1:]
+            translated_sequences[protein] = "Not determined"
             continue
 
         else:
@@ -589,11 +590,11 @@ def run_ampC_analysis(reference, input, threads, output):
                                                                         ref_seq=ref_seq_nt,
                                                                         query_seq=nt_seq,
                                                                         best_hit_only=True) if len(nt_seq) > 0 else [""]
-        
+
         df_ampC["Nuc_identity"] = df_ampC["Allele"].map(nt_identity)
         df_ampC["Frameshift"] = df_ampC["Allele"].map(frameshift)
         df_ampC["Nuc_variants"] = df_ampC["Allele"].map(nt_variants)
-        
+
         ## Convert nucleotide sequences to protein sequences
         logging.info("ampC : Converting to protein sequences...")
         aa_sequences = convert_sequences(sequences=nt_seq,
@@ -615,15 +616,15 @@ def run_ampC_analysis(reference, input, threads, output):
             ## Rename the key for the sequence with the right allele
             aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
 
-        ## Find variants in aa sequences
-        logging.info("ampC : Finding protein variants...")
-        aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                                query_seq=aa_sequences,
-                                                                strain=reference,
-                                                                results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
-        
-        df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
-        df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
+            ## Find variants in aa sequences
+            logging.info("ampC : Finding protein variants...")
+            aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                                    query_seq=aa_sequences,
+                                                                    strain=reference,
+                                                                    results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
+            
+            df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
+            df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
 
     return df_ampC
 
