@@ -64,5 +64,5 @@ This project is licensed under the MIT License. See `LICENSE` for details.
 
 ## Notes
 
-- We advise you to use genome assembly of very high quality and completness. Bad quality genomes can lead to undetected genes or false positive mutations.
-- Due to its design based on blastn (local alignment), it is possible for a gene to be detected as partial if an indel is present close to the start or end position of the sequence.
+- We recommend using high-quality, complete genome assemblies. Poor-quality genomes may result in undetected genes or false-positive mutations.
+- Because the tool uses BLASTn (local alignment), genes may be flagged as partial if an indel occurs near the start or end of the sequence.
