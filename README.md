@@ -1,6 +1,19 @@
 # CarbaProfiler
 
-CarbaProfiler screens *Pseudomonas aeruginosa* genomes for carbapenem resistance–associated mutations. It scans an input genome FASTA, locates regulator genes plus the oprD porin and its promoter region with BLASTn, extracts nucleotide sequences, translates coding sequences, and reports nucleotide and amino-acid variants against a curated mutation catalogue. This project was inspired by PorinPredict (https://github.com/MBiggel/PorinPredict), and the oprD and oprD promoter reference sequences were obtained from that work.
+CarbaProfiler determines the mutation profile of carbapenem resistance–associated genes in *Pseudomonas aeruginosa*. Given a genome assembly as input, it identifies all mutations relative to the PAO1 reference genome, compares them to a curated catalog of mutations known to impact carbapenem resistance, and evaluates mutation tolerance.  
+  
+This tool covers 23 genes:
+- *ampD*, *ampDh2*, *ampDh3*, *ampR*, *dacB*, *mpl* and *creD* (AmpC regulators)
+- *mexR*, *nalC* and *nalD* (MexAB-OprM regulators)
+- *nfxB* (MexCD-OprJ regulator)
+- *armZ*, *mexZ*, *parS* and *parR* (mexXY-OprM regulators)
+- *mvaT* (mexEF-OprN regulator)
+- *mexS*, *mexT*, *czcS*, *copS* and *copR* (OprD regulators)
+- *ampC* (β-lactamase)
+- *ftsI* (penicillin-binding protein 3)
+- *oprD* (porin, main carbapenems entrance)
+
+Reference sequences come from PAO1 refenrence genome assembly NC_002516.2. The ampC functional sequences come from the [arpbig database](https://arpbigidisba.com/pseudomonas-aeruginosa-derived-cephalosporinase-pdc-database/). The oprD sequence were extracted from the [PorinPredict project](https://github.com/MBiggel/PorinPredict).
 
 ## Workflow
 ![img/workflow.png](img/workflow.png)
@@ -51,6 +64,5 @@ This project is licensed under the MIT License. See `LICENSE` for details.
 
 ## Notes
 
-- quality genome
-- oprd from porinpredict
-- 
+- We advise you to use genome assembly of very high quality and completness. Bad quality genomes can lead to undetected genes or false positive mutations.
+- Due to its design based on blastn (local alignment), it is possible for a gene to be detected as partial if an indel is present close to the start or end position of the sequence.
