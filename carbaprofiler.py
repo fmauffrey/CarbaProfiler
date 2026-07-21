@@ -289,12 +289,11 @@ def get_nucleotides_variants(genes, ref_seq, query_seq, best_hit_only=False):
 
     return all_variants, identity_values, frameshift_values
 
-def get_amino_acids_variants(ref_seq, query_seq, strain, results_df):
+def get_amino_acids_variants(ref_seq, query_seq, results_df):
     """Find amino acid variants between reference strain and query sequences."""
 
     # Load the mutations catalog and filter on reference
     catalog = pd.read_csv(os.path.join(DB_DIR, "catalog.tsv"), sep="\t")
-    catalog= catalog[catalog['Reference'] == strain]
 
     # For each gene, align the reference strain and query sequences and find variants
     variants = {}
@@ -355,17 +354,17 @@ def find_pdc_sequence(input, threads):
 
     return best_hit_name
 
-def run_regulators_analysis(reference, input, threads, output):
+def run_regulators_analysis(input, threads, output):
     """Find, extract and analyse regulators gene"""
 
     ## Reading reference sequences
     ref_seq_nt = {}
-    with open(os.path.join(NT_DB_DIR, f"{reference}.ffn"), "r") as ref_file:
+    with open(os.path.join(NT_DB_DIR, "PAO1.ffn"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_nt[record.id] = str(record.seq)
 
     ref_seq_aa_regulators = {}
-    with open(os.path.join(AA_DB_DIR, f"{reference}.faa"), "r") as ref_file:
+    with open(os.path.join(AA_DB_DIR, "PAO1.faa"), "r") as ref_file:
         for record in SeqIO.parse(ref_file, "fasta"):
             ref_seq_aa_regulators[record.id] = str(record.seq)
 
@@ -377,7 +376,7 @@ def run_regulators_analysis(reference, input, threads, output):
     ## Alignment with Blastn
     logging.info("Regulators : Running BLASTn...")
     blastn_output = run_blastn(input=input,
-                               db=reference,
+                               db="PAO1",
                                threads=threads)
     
     ## Nucleotide sequences extraction
@@ -411,7 +410,6 @@ def run_regulators_analysis(reference, input, threads, output):
     logging.info("Regulators : Finding protein variants...")
     aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
                                                             query_seq=aa_sequences,
-                                                            strain=reference,
                                                             results_df=df_regulators)
     
     df_regulators["Prot_identity"] = df_regulators["Allele"].map(identity_values)
@@ -419,7 +417,7 @@ def run_regulators_analysis(reference, input, threads, output):
 
     return df_regulators
 
-def run_oprD_analysis(reference, input, threads, output):
+def run_oprD_analysis(input, threads, output):
     """Find, extract and analyse oprD gene"""
 
 ## Reading reference sequences
@@ -483,7 +481,6 @@ def run_oprD_analysis(reference, input, threads, output):
         logging.info("oprD : Finding protein variants...")
         aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
                                                                 query_seq=aa_sequences,
-                                                                strain=reference,
                                                                 results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
         
         df_oprD["Prot_identity"] = df_oprD["Allele"].map(identity_values)
@@ -491,7 +488,7 @@ def run_oprD_analysis(reference, input, threads, output):
 
     return df_oprD
 
-def run_ampC_analysis(reference, input, threads, output):
+def run_ampC_analysis(input, threads, output):
     """Find, extract and analyse ampC sequence"""
 
     ## Reading reference sequences
@@ -569,7 +566,6 @@ def run_ampC_analysis(reference, input, threads, output):
             logging.info("ampC : Finding protein variants...")
             aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
                                                                     query_seq=aa_sequences,
-                                                                    strain=reference,
                                                                     results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
             
             df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
@@ -581,7 +577,6 @@ def main():
     parser = argparse.ArgumentParser(description="CarbaProfiler: predict mutations related to carbapenem resistance.")
     parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("-i", "--input", required=True, help="Genome asssembly in FASTA format.")
-    parser.add_argument("-r", "--reference", help="Reference strain to use for mutation prediction.", default="PAO1", choices=["PAO1", "PA14"])
     parser.add_argument("-t", "--threads", help="Number of threads to use.", default=1, type=int)
     parser.add_argument("-o", "--output", help="If specified, save all results in output directory.")
     parser.add_argument("--no-info", action="store_true", help="Skip INFO messages.")
@@ -599,7 +594,6 @@ def main():
     # Starting messages
     logging.info(f"PseudoCarba version {__version__}")
     logging.info(f"Input file: {args.input}")
-    logging.info(f"Reference strain: {args.reference}")
     logging.info(f"Threads: {args.threads}")
     
     # Check for installed dependencies
@@ -615,20 +609,17 @@ def main():
             sys.exit(1)
     
     # Regulators analysis
-    df_regulators = run_regulators_analysis(reference=args.reference,
-                                            input=args.input,
+    df_regulators = run_regulators_analysis(input=args.input,
                                             threads=args.threads,
                                             output=args.output)
     
     # oprD
-    df_oprD = run_oprD_analysis(reference=args.reference,
-                                input=args.input,
+    df_oprD = run_oprD_analysis(input=args.input,
                                 threads=args.threads,
                                 output=args.output)
 
     # ampC
-    df_ampC = run_ampC_analysis(reference=args.reference,
-                                input=args.input,
+    df_ampC = run_ampC_analysis(input=args.input,
                                 threads=args.threads,
                                 output=args.output)
 
