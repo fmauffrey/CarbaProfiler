@@ -171,7 +171,7 @@ def sequences_extraction(genes, blast_output, input_genome, output_dir, best_hit
         contig_info[sseqid] = f"{qseqid}:{qstart}-{qend}"
         direction_info[sseqid] = direction
 
-        # For oprD and oprD_prom, keep only the best hit (first line)
+        # For oprD, keep only the best hit (first line)
         if best_hit_only:
             break
 
@@ -491,57 +491,6 @@ def run_oprD_analysis(reference, input, threads, output):
 
     return df_oprD
 
-def run_oprD_prom_analysis(input, threads, output):
-    """Find, extract and analyse oprD promoter sequence"""
-
-    ## Reading reference sequences
-    ref_seq_nt = {}
-    with open(os.path.join(NT_DB_DIR, "oprD_prom.ffn"), "r") as ref_file:
-        for record in SeqIO.parse(ref_file, "fasta"):
-            ref_seq_nt[record.id] = str(record.seq)
-
-    ## Alignment with Blastn
-    logging.info("oprD promoter : Running BLASTn...")
-    blastn_output = run_blastn(input=input,
-                               db="oprD_prom",
-                               threads=threads)
-
-    ## Nucleotide sequences extraction
-    logging.info("oprD promoter : Extracting nucleotide sequences...")
-    nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=["oprD_prom"],
-                                                                    blast_output=blastn_output,
-                                                                    input_genome=input,
-                                                                    output_dir=output,
-                                                                    best_hit_only=True)
-
-    if len(nt_seq) == 0:
-        logging.warning("No sequence found for oprD promoter.")
-        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
-                                     "Allele": [""],
-                                     "Coordinates": ["Sequence not found"],
-                                     "Direction": [""],
-                                     "Alignment": [""]})
-    else:
-        best_hit = list(nt_seq.keys())[0]
-        df_oprD_prom = pd.DataFrame({"Gene": ["oprD_prom"],
-                                     "Allele": [best_hit],
-                                     "Coordinates": [genes_coord[best_hit]],
-                                     "Direction": [dir_info[best_hit]],
-                                     "Alignment": [algn_info[best_hit]]})    
-
-        ## Find variants in nt sequences
-        logging.info("oprD promoter : Finding nucleotide variants...")
-        nt_variants, nt_identity, frameshift = get_nucleotides_variants(genes=["oprD_prom"],
-                                                                        ref_seq=ref_seq_nt,
-                                                                        query_seq=nt_seq,
-                                                                        best_hit_only=True) if len(nt_seq) > 0 else [""]
-    
-        df_oprD_prom["Nuc_identity"] = df_oprD_prom["Allele"].map(nt_identity)
-        df_oprD_prom["Frameshift"] = df_oprD_prom["Allele"].map(frameshift)
-        df_oprD_prom["Nuc_variants"] = df_oprD_prom["Allele"].map(nt_variants)
-
-    return df_oprD_prom
-
 def run_ampC_analysis(reference, input, threads, output):
     """Find, extract and analyse ampC sequence"""
 
@@ -671,17 +620,11 @@ def main():
                                             threads=args.threads,
                                             output=args.output)
     
-
     # oprD
     df_oprD = run_oprD_analysis(reference=args.reference,
                                 input=args.input,
                                 threads=args.threads,
                                 output=args.output)
-
-    # oprD promoter
-    df_oprD_prom = run_oprD_prom_analysis(input=args.input,
-                                          threads=args.threads,
-                                          output=args.output)
 
     # ampC
     df_ampC = run_ampC_analysis(reference=args.reference,
@@ -690,7 +633,7 @@ def main():
                                 output=args.output)
 
     # Merge the 4 dataframes into a single dataframe
-    final_df = pd.concat([df_regulators, df_oprD, df_oprD_prom, df_ampC], ignore_index=True)
+    final_df = pd.concat([df_regulators, df_oprD, df_ampC], ignore_index=True)
 
     # Save variants to TSV if required
     if args.output:
