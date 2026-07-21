@@ -296,7 +296,8 @@ def get_amino_acids_variants(ref_seq, query_seq, results_df):
     catalog = pd.read_csv(os.path.join(DB_DIR, "catalog.tsv"), sep="\t")
 
     # For each gene, align the reference strain and query sequences and find variants
-    variants = {}
+    var = {}
+    var_catalog = {}
     identity_values = {}
 
     for gene in results_df["Allele"]:
@@ -310,7 +311,7 @@ def get_amino_acids_variants(ref_seq, query_seq, results_df):
 
         # If no sequence or frameshifted sequence or no nt variant, don't do prot analysis
         if frameshift == "Yes" or nt_results == "" or nt_results == "Sequence not found":
-            variants[gene] = ""
+            var[gene] = ""
             identity_values[gene] = ""
             continue
 
@@ -325,13 +326,15 @@ def get_amino_acids_variants(ref_seq, query_seq, results_df):
         filt_catalog = catalog[catalog["Gene"]==gene]
 
         # Check of the detected variants are in the mutations catalog. If not, write it between brackets
-        for index, mutation in enumerate(detected_variants):
-            if mutation not in filt_catalog["Mutation"].values:
-                detected_variants[index] = f"[{mutation}]"
+        detected_variants_catalog = []
+        for mutation in detected_variants:
+            if mutation in filt_catalog["Mutation"].values:
+                detected_variants_catalog.append(mutation)
 
-        variants[gene] = ", ".join(detected_variants)
+        var[gene] = ", ".join(detected_variants)
+        var_catalog[gene] = ", ".join(detected_variants_catalog)
 
-    return variants, identity_values
+    return var, var_catalog, identity_values
 
 def find_pdc_sequence(input, threads):
     """Run BLASTp on the converted ampC sequence to find the corresponding PDC sequence."""
@@ -408,12 +411,13 @@ def run_regulators_analysis(input, threads, output):
 
     ## Find variants in aa sequences
     logging.info("Regulators : Finding protein variants...")
-    aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
-                                                            query_seq=aa_sequences,
-                                                            results_df=df_regulators)
+    aa_variants, aa_variants_catalog, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa_regulators,
+                                                                                 query_seq=aa_sequences,
+                                                                                 results_df=df_regulators)
     
     df_regulators["Prot_identity"] = df_regulators["Allele"].map(identity_values)
     df_regulators["Prot_variants"] = df_regulators["Allele"].map(aa_variants)
+    df_regulators["Prot_variants_catalog"] = df_regulators["Allele"].map(aa_variants_catalog)
 
     return df_regulators
 
@@ -479,12 +483,13 @@ def run_oprD_analysis(input, threads, output):
 
         ## Find variants in aa sequences
         logging.info("oprD : Finding protein variants...")
-        aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                                query_seq=aa_sequences,
-                                                                results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
+        aa_variants, aa_variants_catalog, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                                                     query_seq=aa_sequences,
+                                                                                     results_df=df_oprD) if len(nt_seq) > 0 else ([""], [""], [])
         
         df_oprD["Prot_identity"] = df_oprD["Allele"].map(identity_values)
         df_oprD["Prot_variants"] = df_oprD["Allele"].map(aa_variants)
+        df_oprD["Prot_variants_catalog"] = df_oprD["Allele"].map(aa_variants_catalog)
 
     return df_oprD
 
@@ -564,12 +569,13 @@ def run_ampC_analysis(input, threads, output):
 
             ## Find variants in aa sequences
             logging.info("ampC : Finding protein variants...")
-            aa_variants, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                                    query_seq=aa_sequences,
-                                                                    results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
+            aa_variants, aa_variants_catalog, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                                                         query_seq=aa_sequences,
+                                                                                         results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
             
             df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
             df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
+            df_ampC["Prot_variants_catalog"] = df_ampC["Allele"].map(aa_variants_catalog)
 
     return df_ampC
 
@@ -579,11 +585,11 @@ def main():
     parser.add_argument("-i", "--input", required=True, help="Genome asssembly in FASTA format.")
     parser.add_argument("-t", "--threads", help="Number of threads to use.", default=1, type=int)
     parser.add_argument("-o", "--output", help="If specified, save all results in output directory.")
-    parser.add_argument("--no-info", action="store_true", help="Skip INFO messages.")
+    parser.add_argument("-q", "--quiet", action="store_true", help="Skip INFO messages.")
     args = parser.parse_args()
 
     # Configure logging
-    logging.basicConfig(level=logging.WARNING if args.no_info else logging.INFO,
+    logging.basicConfig(level=logging.WARNING if args.quiet else logging.INFO,
                         format="[{asctime}] [{levelname}] {message}",
                         style="{",
                         datefmt="%H:%M:%S")
