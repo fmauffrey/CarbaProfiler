@@ -2,6 +2,9 @@
 
 CarbaProfiler screens *Pseudomonas aeruginosa* genomes for carbapenem resistance–associated mutations. It scans an input genome FASTA, locates regulator genes plus the oprD porin and its promoter region with BLASTn, extracts nucleotide sequences, translates coding sequences, and reports nucleotide and amino-acid variants against a curated mutation catalogue. This project was inspired by PorinPredict (https://github.com/MBiggel/PorinPredict), and the oprD and oprD promoter reference sequences were obtained from that work.
 
+## Workflow
+![img/workflow.png](img/workflow.png)
+
 ## Requirements
 
 - Python 3.8+
@@ -12,12 +15,8 @@ You can create the conda environment from the included `environment.yaml`:
 
 ```bash
 git clone https://github.com/fmauffrey/CarbaProfiler
+cd CarbaProfiler
 conda env create -f environment.yaml
-conda activate carbaprofiler
-```
-or
-```bash
-conda create -n carbaprofiler carbaprofiler
 conda activate carbaprofiler
 ```
 
