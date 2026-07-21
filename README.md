@@ -13,7 +13,9 @@ This tool covers 23 genes:
 - *ftsI* (penicillin-binding protein 3)
 - *oprD* (porin, main carbapenems entrance)
 
-Reference sequences come from PAO1 refenrence genome assembly NC_002516.2. The ampC functional sequences come from the [arpbig database](https://arpbigidisba.com/pseudomonas-aeruginosa-derived-cephalosporinase-pdc-database/). The oprD sequence were extracted from the [PorinPredict project](https://github.com/MBiggel/PorinPredict).
+Reference sequences come from PAO1 refenrence genome assembly NC_002516.2. The ampC functional sequences come from the [arpbig database](https://arpbigidisba.com/pseudomonas-aeruginosa-derived-cephalosporinase-pdc-database/). The oprD sequence were extracted from the [PorinPredict project](https://github.com/MBiggel/PorinPredict).  
+  
+This tool includes a catalog of mutations associated with increased carbapenem resistance. Detected mutations are compared against this catalog to enhance the significance of the analysis. Additionally, the tool includes tolerance tables for all mutations in the studied genes, enabling assessment of protein tolerance to detected mutations. These tables were generated using [DeMask](https://github.com/Singh-Lab/DeMaSk) and the *UniRef90* database.
 
 ## Workflow
 ![img/workflow.png](img/workflow.png)
@@ -36,27 +38,31 @@ conda activate carbaprofiler
 ## Usage
 
 ```
-./carbaprofiler.py -i genome.fasta
+./carbaprofiler.py -i genome.fasta [options]
 ```
 
 Options
 - `-i, --input` : input genome assembly in FASTA format (required)
-- `-r, --reference` : reference strain (`PAO1` or `PA14`, default `PAO1`)
 - `-t, --threads` : number of threads (default 1)
 - `-o, --output` : output directory to save results (default stout)
-- `--no-info` : suppress info messages (only warnings/errors)
+- `-q, --quiet` : suppress info messages (only warnings/errors)
 
 If output directory is provided, the results table as well as the different extracted sequences will be saved.
 
 ## Output structure
 
-- `Gene` : name of the gene or region analyzed
-- `Coordinates` : contig and position the sequence is extracted from
-- `Direction` : direction of the coding sequence in the original genome sequence
-- `Alignment` : either full or partial
-- `SNPs (nucleotides)` : variants found in the extracted nucleotide sequence compared to the reference strain sequence
-- `New SNPs (amono acids)` : variants found in the translated sequence compared to the reference strain sequence and never reported in litterature.
-- `Published SNPs (amono acids)` : variants found in the translated sequence compared to the reference strain sequence which have been reported in litterature.
+- `Gene` : name of the gene or region analyzed.
+- `Allele` : name of the detected allele. Useful for *oprD* and *ampC*.
+- `Coordinates` : contig and position the sequence is extracted from.
+- `Direction` : direction of the coding sequence in the original genome sequence.
+- `Alignment` : either full or partial.
+- `Nuc_identity` : alignment identity between the reference sequence and the extracted sequence.
+- `Frameshift` : frameshift status depending on the presence of indel.
+- `Nuc_variants` : variants found in the extracted nucleotide sequence compared to the reference sequence.
+- `Prot_identity` : alignment identity between the reference sequence and the translated protein sequence.
+- `Prot_variants` : all variants found in the translated sequence compared to the reference sequence.
+- `Prot_variants_catalog` : variants reported in the litterature.
+- `Prot_variants_intolerated` : variants with tolerance score below threshold.
 
 ## License
 
