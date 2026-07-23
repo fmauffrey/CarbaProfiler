@@ -9,7 +9,6 @@ ampD	G156R
 ampD	H77Y
 ampD	N111S
 ampD	P168T
-ampD	Q155X
 ampD	Q44H
 ampD	R11L
 ampD	S175L
@@ -136,7 +135,6 @@ mexS	S124R
 mexS	T274I
 mexS	V333G
 mexS	V73A
-mexS	Y127*
 mexX	K329Q
 mexX	W358R
 mexY	T543A
@@ -162,8 +160,6 @@ mexZ	T32I
 mexZ	V23G
 mexZ	V48A
 mexZ	V58A
-mexZ	Y110*
-mexZ	Y162X
 mexZ	Y49C
 mpl	D168Y
 mpl	R209C
@@ -182,7 +178,6 @@ nalC	L206V
 nalC	Q182K
 nalC	S195W
 nalC	S209R
-nalC	V115X
 nalD	A145T
 nalD	A162E
 nalD	A46T
@@ -194,13 +189,11 @@ nalD	L201P
 nalD	L62P
 nalD	N130S
 nalD	P159Q
-nalD	Q134*
 nalD	S32N
 nalD	T11N
 nalD	T158I
 nalD	T158P
 nalD	T188A
-nalD	W49*
 nalD	W49S
 nfxB	D56G
 NfxB	E146K
@@ -240,4 +233,3 @@ parS	R83K
 parS	V101M
 parS	V152A
 parS	V238L
-parS	Y31*
