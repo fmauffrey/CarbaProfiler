@@ -2,7 +2,7 @@
 
 CarbaProfiler determines the mutation profile of carbapenem resistance–associated genes in *Pseudomonas aeruginosa*. Given a genome assembly as input, it identifies all mutations relative to the PAO1 reference genome, compares them to a curated catalog of mutations known to impact carbapenem resistance, and evaluates mutation tolerance.  
   
-This tool covers 23 genes:
+This tool covers 24 genes:
 - *ampD*, *ampDh2*, *ampDh3*, *ampR*, *dacB*, *mpl* and *creD* (AmpC regulators)
 - *mexR*, *nalC* and *nalD* (MexAB-OprM regulators)
 - *nfxB* (MexCD-OprJ regulator)
