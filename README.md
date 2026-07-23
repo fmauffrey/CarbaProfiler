@@ -13,7 +13,7 @@ This tool covers 23 genes:
 - *ftsI* (penicillin-binding protein 3)
 - *oprD* (porin, main carbapenems entrance)
 
-Reference sequences come from PAO1 refenrence genome assembly NC_002516.2. The ampC functional sequences come from the [arpbig database](https://arpbigidisba.com/pseudomonas-aeruginosa-derived-cephalosporinase-pdc-database/). The oprD sequence were extracted from the [PorinPredict project](https://github.com/MBiggel/PorinPredict).  
+Reference sequences come from PAO1 reference genome assembly NC_002516.2. The only exception is *mexT*, the reference PAO1 strain NC_002516.2 having a non functional *mexT*. The *mexT* from the PAO1-Geneva strain has been described as functional therefore this sequence is used in CarbaProfiler. The *ampC* functional sequences come from the [arpbig database](https://arpbigidisba.com/pseudomonas-aeruginosa-derived-cephalosporinase-pdc-database/). The *oprD* sequences were extracted from the [PorinPredict project](https://github.com/MBiggel/PorinPredict).  
   
 This tool includes a catalog of mutations associated with increased carbapenem resistance. Detected mutations are compared against this catalog to enhance the significance of the analysis. Additionally, the tool includes tolerance tables for all mutations in the studied genes, enabling assessment of protein tolerance to detected mutations. These tables were generated using [DeMask](https://github.com/Singh-Lab/DeMaSk) and the *UniRef90* database.
 
