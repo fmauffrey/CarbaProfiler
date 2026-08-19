@@ -44,6 +44,7 @@ creD	Q253E
 czcS	A110Y
 czcS	P226D
 czcS	S468A
+czcS	V194L
 dacB	A394P
 dacB	D176A
 dacB	G115D
@@ -80,6 +81,20 @@ ftsI	V465A
 ftsI	V471G
 ftsI	V537L
 ftsI	W13R
+ftsI	Y367C
+ftsI	S368L
+ftsI	H394R
+ftsI	A419G
+ftsI	N427L
+ftsI	N427S
+ftsI	L434V
+ftsI	Q458R
+ftsI	L461V
+ftsI	Q475R
+ftsI	R504L
+ftsI	V523A
+ftsI	V523M
+ftsI	S538L
 mexB	A711V
 mexB	P565S
 mexR	C138A
@@ -178,6 +193,8 @@ nalC	L206V
 nalC	Q182K
 nalC	S195W
 nalC	S209R
+nalC	K58E
+nalC	S127P
 nalD	A145T
 nalD	A162E
 nalD	A46T

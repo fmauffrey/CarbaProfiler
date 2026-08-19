@@ -6,7 +6,7 @@
   "description": "PAO1.ffn",
   "number-of-letters": 20691,
   "number-of-sequences": 22,
-  "last-updated": "2026-07-23T11:46:00",
+  "last-updated": "2026-08-19T11:37:00",
   "number-of-volumes": 1,
   "bytes-total": 44249,
   "bytes-to-cache": 5544,
