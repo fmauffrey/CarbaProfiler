@@ -6,7 +6,7 @@
   "description": "oprD.ffn",
   "number-of-letters": 21273,
   "number-of-sequences": 16,
-  "last-updated": "2026-07-07T17:04:00",
+  "last-updated": "2026-08-19T11:58:00",
   "number-of-volumes": 1,
   "bytes-total": 43861,
   "bytes-to-cache": 5615,
