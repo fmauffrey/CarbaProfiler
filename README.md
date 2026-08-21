@@ -1,6 +1,6 @@
 # CarbaProfiler
 
-CarbaProfiler determines the mutation profile of carbapenem resistance–associated genes in *Pseudomonas aeruginosa*. Given a genome assembly as input, it identifies all mutations relative to the PAO1 reference genome, compares them to a curated catalog of mutations known to impact carbapenem resistance, and evaluates mutation tolerance.  
+CarbaProfiler determines the mutation profile of carbapenem resistance–associated genes in *Pseudomonas aeruginosa*. Given a genome assembly as input, it identifies all mutations relative to the PAO1 reference genome and compares them to a curated catalog of mutations known to impact carbapenem resistance.  
   
 This tool covers 24 genes:
 - *ampD*, *ampDh2*, *ampDh3*, *ampR*, *dacB*, *mpl* and *creD* (AmpC regulators)
@@ -13,19 +13,17 @@ This tool covers 24 genes:
 - *ftsI* (penicillin-binding protein 3)
 - *oprD* (porin, main carbapenems entrance)
 
-Reference sequences come from PAO1 reference genome assembly NC_002516.2. The only exception is *mexT*, the reference PAO1 strain NC_002516.2 having a non functional *mexT*. The *mexT* from the PAO1-Geneva strain has been described as functional therefore this sequence is used in CarbaProfiler. The *ampC* functional sequences come from the [arpbig database](https://arpbigidisba.com/pseudomonas-aeruginosa-derived-cephalosporinase-pdc-database/). The *oprD* sequences were extracted from the [PorinPredict project](https://github.com/MBiggel/PorinPredict).  
-  
-This tool includes a catalog of mutations associated with increased carbapenem resistance. Detected mutations are compared against this catalog to enhance the significance of the analysis. Additionally, the tool includes tolerance tables for all mutations in the studied genes, enabling assessment of protein tolerance to detected mutations. These tables were generated using [DeMask](https://github.com/Singh-Lab/DeMaSk) and the *UniRef90* database.
+Reference sequences come from PAO1 reference genome assembly NC_002516.2. The only exception is *mexT*, the reference PAO1 strain NC_002516.2 having a non functional *mexT*. The *mexT* from the PAO1-Geneva strain has been described as functional therefore this sequence is used in CarbaProfiler. The *ampC* functional sequences come from the [arpbig database](https://arpbigidisba.com/pseudomonas-aeruginosa-derived-cephalosporinase-pdc-database/). The *oprD* sequences were extracted from the [PorinPredict project](https://github.com/MBiggel/PorinPredict). This tool includes a catalog of mutations associated with increased carbapenem resistance. Detected mutations are compared against this catalog to enhance the significance of the analysis.
 
 ## Workflow
 ![img/workflow.png](img/workflow.png)
 
 ## Requirements
-
 - Python 3.8+
 - BLAST+ (blastn)
 - Python packages: `biopython`, `pandas`
 
+## Install
 You can create the conda environment from the included `environment.yaml`:
 
 ```bash
@@ -62,7 +60,6 @@ If output directory is provided, the results table as well as the different extr
 - `Prot_identity` : alignment identity between the reference sequence and the translated protein sequence.
 - `Prot_variants` : all variants found in the translated sequence compared to the reference sequence.
 - `Prot_variants_catalog` : variants reported in the litterature.
-- `Prot_variants_intolerated` : variants with tolerance score below threshold.
 
 ## License
 
@@ -71,4 +68,5 @@ This project is licensed under the MIT License. See `LICENSE` for details.
 ## Notes
 
 - We recommend using high-quality, complete genome assemblies. Poor-quality genomes may result in undetected genes or false-positive mutations.
-- Because the tool uses BLASTn (local alignment), genes may be flagged as partial if an indel occurs near the start or end of the sequence.
+- Because carbaprofiler uses BLASTn (local alignment), genes may be flagged as partial if an indel occurs near the very start or the very end of the sequence.
+- Nucleotide variant positions are reported relative to the contig direction, not the start codon, whereas protein variant positions are always reported relative to the start of the protein. This can sometimes lead to discrepancies between variant annotations.
