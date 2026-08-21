@@ -139,7 +139,8 @@ def get_mutations(ref_seq, query_seq):
             variants.append(f"del{len(deleted)}bp({start}-{ref_pos})")
 
             continue
-    
+
+    # Calculate identity percentage
     identity = round((matches/len(ref_seq)),3) * 100 if len(ref_seq) > 0 else 0
     
     return variants, identity
