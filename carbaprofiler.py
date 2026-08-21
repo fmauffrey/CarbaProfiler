@@ -159,7 +159,7 @@ def sequences_extraction(genes, blast_output, input_genome, output_dir, best_hit
         qseqid, sseqid, qstart, qend, sstart, send, slen = fields[0], fields[1], int(fields[2]), int(fields[3]), int(fields[4]), int(fields[5]), int(fields[6])
 
         # Check the direction of the alignment
-        direction = "forward" if int(sstart) < int(send) else "reverse"
+        direction = "reverse" if int(sstart) < int(send) else "forward"
 
         # Check if the entire gene is aligned
         aligned_length = "Full"
@@ -184,7 +184,7 @@ def sequences_extraction(genes, blast_output, input_genome, output_dir, best_hit
         if record.id in coordinates:
             # Extract the sequence for each coordinate
             for gene, start, end, direction, aligned_length in coordinates[record.id]:
-                extracted_seq = Seq(record.seq[start-1:end]) if direction == "forward" else Seq(record.seq[start-1:end]).reverse_complement()
+                extracted_seq = Seq(record.seq[start-1:end]) if direction == "reverse" else Seq(record.seq[start-1:end]).reverse_complement()
 
                 # Store the extracted nucleotide sequence with capitals letters
                 sequences[gene] = (str(extracted_seq).upper(), aligned_length)
