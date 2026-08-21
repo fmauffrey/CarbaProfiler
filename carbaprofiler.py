@@ -222,13 +222,15 @@ def convert_sequences(sequences, output_dir, results_df):
             # Extract the nucleotide sequence
             extracted_seq = Seq(sequences[gene][0])
 
-            # Reverse complement the sequence if the gene is on the reverse strand
-            if gene in ["ampD", "ampDh2", "ampR", "armZ", "ftsI", "mexR", "mexS", "mpl", "parR", "parS", "OprD_1", "OprD_1_TAA", "OprD_2", "OprD_3", "OprD_4", "OprD_5", "OprD_6", "OprD_7", "OprD_8", "OprD_9", "OprD_10", "OprD_11", "OprD_12", "OprD_13", "OprD_14", "OprD_15"]:
-                extracted_seq = extracted_seq.reverse_complement()
-
             # Check for first ambiguous codon in the sequence and change it for classical ATG if found
             if extracted_seq[:3] in first_codon_table:
                 extracted_seq = Seq("ATG") + extracted_seq[3:]
+
+            # If not, reverse complement the sequence
+            else:
+                extracted_seq = extracted_seq.reverse_complement()
+                if extracted_seq[:3] in first_codon_table:
+                    extracted_seq = Seq("ATG") + extracted_seq[3:]
 
             # Convert to a protein sequence and remove last codon stop if present
             aa_sequence = str(extracted_seq.translate(table=11, cds=False))
@@ -516,7 +518,7 @@ def run_ampC_analysis(input, threads, output):
     blastn_output = run_blastn(input=input,
                                db="ampC",
                                threads=threads)
-    print(blastn_output)
+    
     ## Nucleotide sequences extraction
     logging.info("ampC : Extracting nucleotide sequences...")
     nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=["ampC"],
