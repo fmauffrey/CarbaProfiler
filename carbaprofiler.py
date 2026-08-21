@@ -516,7 +516,7 @@ def run_ampC_analysis(input, threads, output):
     blastn_output = run_blastn(input=input,
                                db="ampC",
                                threads=threads)
-
+    print(blastn_output)
     ## Nucleotide sequences extraction
     logging.info("ampC : Extracting nucleotide sequences...")
     nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=["ampC"],
@@ -524,7 +524,7 @@ def run_ampC_analysis(input, threads, output):
                                                                     input_genome=input,
                                                                     output_dir=output,
                                                                     best_hit_only=True)
-    
+
     if len(nt_seq) == 0:
         logging.warning("No sequence found for ampC.")
         df_ampC = pd.DataFrame({"Gene": ["ampC"],
@@ -533,11 +533,12 @@ def run_ampC_analysis(input, threads, output):
                                 "Direction": [""],
                                 "Alignment": [""]})
     else:
+        best_hit = list(nt_seq.keys())[0]
         df_ampC = pd.DataFrame({"Gene": ["ampC"],
-                                "Allele": ["ampC"],
-                                "Coordinates": [genes_coord["ampC"]],
-                                "Direction": [dir_info["ampC"]],
-                                "Alignment": [algn_info["ampC"]]})
+                                "Allele": [best_hit],
+                                "Coordinates": [genes_coord[best_hit]],
+                                "Direction": [dir_info[best_hit]],
+                                "Alignment": [algn_info[best_hit]]})
     
         ## Find variants in nt sequences
         logging.info("ampC : Finding nucleotide variants...")
@@ -556,30 +557,15 @@ def run_ampC_analysis(input, threads, output):
                                         output_dir=output,
                                         results_df=df_ampC) if len(nt_seq) > 0 else {}
 
-        ## Find the corresponding PDC sequence
-        logging.info("ampC : Finding corresponding PDC sequence...")
-        if aa_sequences["AmpC"] != "Not determined":
-            with tempfile.NamedTemporaryFile(mode="w", suffix=".fasta", delete=False) as tempfile_aa:
-                tempfile_aa.write(f">AmpC\n{aa_sequences.get('AmpC', '')}\n")
-                fasta_path = tempfile_aa.name
-
-            best_hit_name = find_pdc_sequence(fasta_path, threads=threads)
-            pdc_result = f"{best_hit_name}"
-
-            df_ampC["Allele"] = [pdc_result]
-
-            ## Rename the key for the sequence with the right allele
-            aa_sequences[pdc_result] = aa_sequences.pop("AmpC")
-
-            ## Find variants in aa sequences
-            logging.info("ampC : Finding protein variants...")
-            aa_variants, aa_variants_catalog, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
-                                                                                         query_seq=aa_sequences,
-                                                                                         results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
-            
-            df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
-            df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
-            df_ampC["Prot_variants_catalog"] = df_ampC["Allele"].map(aa_variants_catalog)
+        ## Find variants in aa sequences
+        logging.info("ampC : Finding protein variants...")
+        aa_variants, aa_variants_catalog, identity_values = get_amino_acids_variants(ref_seq=ref_seq_aa,
+                                                                                        query_seq=aa_sequences,
+                                                                                        results_df=df_ampC) if len(nt_seq) > 0 else ([""], [""], [])
+        
+        df_ampC["Prot_identity"] = df_ampC["Allele"].map(identity_values)
+        df_ampC["Prot_variants"] = df_ampC["Allele"].map(aa_variants)
+        df_ampC["Prot_variants_catalog"] = df_ampC["Allele"].map(aa_variants_catalog)
 
     return df_ampC
 
