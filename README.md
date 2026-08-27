@@ -61,6 +61,22 @@ If output directory is provided, the results table as well as the different extr
 - `Prot_variants` : all variants found in the translated sequence compared to the reference sequence.
 - `Prot_variants_catalog` : variants reported in the litterature.
 
+## Test the tool
+
+You can easily test CarbaProfiler on the two genomes supplied.
+
+```
+# Reference PAO1 genome
+./carbaprofiler.py -i test/ASM676v1.fna
+```
+The output should contain no mutations except for mexT since the sequence used by CarbaProfiler is NOT from the reference genome.
+
+```
+# Strain resistant to imipenem and meropenem
+./carbaprofiler.py -i test/287.5750.fasta 
+```
+The output should contain a disrupted *oprD* (frameshift due to a deletion) and many mutations.
+
 ## License
 
 This project is licensed under the MIT License. See `LICENSE` for details.
