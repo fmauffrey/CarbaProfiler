@@ -54,9 +54,6 @@ def run_blastn(input, db, threads):
            "-outfmt", "6 qseqid sseqid qstart qend sstart send slen", 
            "-evalue", "1e-20",
            "-perc_identity", "90",
-           "-max_hsps", "1",
-           "-gapopen", "1",
-           "-gapextend", "1",
            "-num_threads", str(threads)]
 
     result = subprocess.run(cmd,
@@ -519,7 +516,7 @@ def run_ampC_analysis(input, threads, output):
     blastn_output = run_blastn(input=input,
                                db="ampC",
                                threads=threads)
-    
+
     ## Nucleotide sequences extraction
     logging.info("ampC : Extracting nucleotide sequences...")
     nt_seq, genes_coord, algn_info, dir_info = sequences_extraction(genes=["ampC"],
