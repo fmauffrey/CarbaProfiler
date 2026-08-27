@@ -2,6 +2,7 @@ name: carbaprofiler
 channels:
   - default
   - bioconda
+  - conda-forge
 dependencies:
   - python=3.8
   - blast=2.17.0
