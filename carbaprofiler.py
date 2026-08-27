@@ -575,7 +575,7 @@ def run_ampC_analysis(input, threads, output):
 def main():
     parser = argparse.ArgumentParser(description="CarbaProfiler: predict mutations related to carbapenem resistance.")
     parser.add_argument("-v", "--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("-i", "--input", required=True, help="Genome asssembly in FASTA format.")
+    parser.add_argument("-i", "--input", required=True, help="Genome assembly in FASTA format.")
     parser.add_argument("-t", "--threads", help="Number of threads to use.", default=1, type=int)
     parser.add_argument("-o", "--output", help="If specified, save all results in output directory.")
     parser.add_argument("-q", "--quiet", action="store_true", help="Skip INFO messages.")
